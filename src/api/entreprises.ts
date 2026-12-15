@@ -1,9 +1,24 @@
 import type { Company, LatLng } from "../types";
 import { categoryForSection } from "../lib/categories";
-import { distanceKm } from "../lib/geo";
+import { withinRadius } from "../lib/zone";
+import { createPacer } from "../lib/paging";
+import { createStore } from "../lib/cache";
+
+export { withinRadius };
 
 const ENDPOINT = "https://recherche-entreprises.api.gouv.fr/near_point";
 export const PER_PAGE = 25;
+export const REQUESTS_PER_SECOND = 6.25;
+export const CACHE_HOURS = 24;
+const pace = createPacer(1000 / REQUESTS_PER_SECOND);
+
+interface CachedPage {
+  all: Company[];
+  totalPages: number;
+  totalResults: number;
+}
+const pageCache = createStore<CachedPage>("pages", CACHE_HOURS * 3600_000);
+export const clearPageCache = () => pageCache.clear();
 
 interface RawDirigeant { nom?: string; prenoms?: string; qualite?: string }
 interface RawEtablissement {
@@ -15,6 +30,9 @@ interface RawEtablissement {
   nom_commercial?: string;
   liste_enseignes?: string[] | null;
   est_siege?: boolean;
+  etat_administratif?: string;
+  date_creation?: string | null;
+  date_fermeture?: string | null;
 }
 export interface RawResult {
   siren: string;
@@ -23,8 +41,10 @@ export interface RawResult {
   activite_principale?: string;
   section_activite_principale?: string;
   nature_juridique?: string;
+  etat_administratif?: string;
+  date_creation?: string | null;
+  date_fermeture?: string | null;
   siege?: RawEtablissement;
-  /** Établissements qui correspondent à la recherche (ici : ceux situés dans le rayon). */
   matching_etablissements?: RawEtablissement[] | null;
   dirigeants?: RawDirigeant[];
 }
@@ -40,14 +60,6 @@ const coordsOf = (e: RawEtablissement): LatLng | null => {
   return Number.isNaN(lat) || Number.isNaN(lng) ? null : { lat, lng };
 };
 
-/**
- * Transforme un résultat de l'API en entreprises à afficher : UNE par établissement trouvé dans la zone.
- *
- * L'API renvoie des entreprises (unités légales) dont au moins un établissement est dans le rayon, mais son champ
- * `siege` est l'adresse du siège social, parfois à l'autre bout de la France (ex : La Poste, siège à Paris, avec
- * un bureau dans ta zone). On place donc chaque point à l'adresse de l'établissement local, pas à celle du siège.
- * Si l'API ne fournit pas `matching_etablissements`, on retombe sur le siège.
- */
 export function normalizeCompanies(r: RawResult): Company[] {
   const section = r.section_activite_principale ?? "";
   const withCoords = (r.matching_etablissements ?? []).filter((e) => coordsOf(e));
@@ -62,6 +74,7 @@ export function normalizeCompanies(r: RawResult): Company[] {
     const pos = coordsOf(e);
     if (!pos) continue;
     const isHeadOffice = e.est_siege ?? (!!e.siret && e.siret === r.siege?.siret);
+    const isClosed = r.etat_administratif === "C" || e.etat_administratif === "F";
     out.push({
       id: e.siret ?? r.siren,
       siren: r.siren,
@@ -75,6 +88,9 @@ export function normalizeCompanies(r: RawResult): Company[] {
       isHeadOffice,
       headOfficeCity: r.siege?.libelle_commune ?? "",
       isSoleTrader: r.nature_juridique === "1000",
+      isClosed,
+      createdAt: e.date_creation || r.date_creation || null,
+      closedAt: isClosed ? e.date_fermeture || r.date_fermeture || null : null,
       lat: pos.lat,
       lng: pos.lng,
       directors,
@@ -84,36 +100,92 @@ export function normalizeCompanies(r: RawResult): Company[] {
 }
 
 export interface Page {
+  cached: boolean;
   companies: Company[];
   totalPages: number;
+  totalResults: number;
+  dropped: number;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+export interface SearchArea {
+  center: LatLng;
+  radiusKm: number;
+  contains?: (p: LatLng) => boolean;
+}
 
-/** Marge pour les arrondis de l'API : on garde un point tant qu'il est à moins de rayon + 5 % + 20 m. */
-export const withinRadius = (center: LatLng, radiusKm: number, p: LatLng) => distanceKm(center, p) <= radiusKm * 1.05 + 0.02;
+export interface FetchOptions {
+  signal?: AbortSignal;
+  includeClosed?: boolean;
+  sections?: string[];
+  retries?: number;
+}
 
-export async function fetchCompaniesPage(center: LatLng, radiusKm: number, page: number, retries = 3): Promise<Page> {
+export async function fetchCompaniesPage(area: SearchArea, page: number, { signal, includeClosed = false, sections, retries = 3 }: FetchOptions = {}): Promise<Page> {
   const params = new URLSearchParams({
-    lat: String(center.lat),
-    long: String(center.lng),
-    radius: String(radiusKm),
+    lat: String(area.center.lat),
+    long: String(area.center.lng),
+    radius: String(Math.round(area.radiusKm * 1000) / 1000),
     per_page: String(PER_PAGE),
     page: String(page),
-    etat_administratif: "A",
+    limite_matching_etablissements: "100",
   });
-  const res = await fetch(`${ENDPOINT}?${params}`);
+  if (sections?.length) params.set("section_activite_principale", sections.join(","));
+  const key = params.toString();
+  const cached = await pageCache.get(key);
+  if (signal?.aborted) throw new DOMException("Abandon", "AbortError");
+  const fetched = cached ?? (await fetchPage(params, signal, retries));
+  if (!cached) void pageCache.set(key, fetched);
+  const all = fetched.all.filter((c) => includeClosed || !c.isClosed);
+  const keep = area.contains ?? ((p: LatLng) => withinRadius(area.center, area.radiusKm, p));
+  const inside = all.filter(keep);
+  const seen = new Set<string>();
+  const companies = inside.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
+  return {
+    cached: !!cached,
+    companies,
+    totalPages: fetched.totalPages,
+    totalResults: fetched.totalResults,
+    dropped: all.length - inside.length,
+  };
+}
+
+async function fetchPage(params: URLSearchParams, signal: AbortSignal | undefined, retries: number): Promise<CachedPage> {
+  await pace(signal);
+  const res = await fetch(`${ENDPOINT}?${params}`, { signal });
   if (res.status === 429 && retries > 0) {
-    await sleep(1500);
-    return fetchCompaniesPage(center, radiusKm, page, retries - 1);
+    pace.hold(1500);
+    return fetchPage(params, signal, retries - 1);
   }
   if (!res.ok) throw new Error(`API Recherche d'entreprises : ${res.status}`);
   const json = (await res.json()) as ApiResponse;
-  const seen = new Set<string>();
-  const companies = json.results
-    .flatMap(normalizeCompanies)
-    // Filet de sécurité : jamais de point hors du cercle affiché, quoi que renvoie l'API.
-    .filter((c) => withinRadius(center, radiusKm, c))
-    .filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
-  return { companies, totalPages: json.total_pages ?? 1 };
+  return {
+    all: json.results.flatMap(normalizeCompanies),
+    totalPages: json.total_pages ?? 1,
+    totalResults: json.total_results ?? json.results.length,
+  };
+}
+
+export interface CompanySearchResult {
+  hits: Company[];
+  unlocated: number;
+}
+
+export async function searchCompanies(query: string, signal?: AbortSignal): Promise<CompanySearchResult> {
+  const id = /^\d+$/.test(query.replace(/[\s.]/g, "")) ? query.replace(/[\s.]/g, "") : null;
+  const params = new URLSearchParams({ q: id ?? query.trim(), per_page: "6", page: "1" });
+  if (!id) params.set("etat_administratif", "A");
+  await pace(signal);
+  const res = await fetch(`https://recherche-entreprises.api.gouv.fr/search?${params}`, { signal });
+  if (!res.ok) throw new Error(`API Recherche d'entreprises : ${res.status}`);
+  const json = (await res.json()) as ApiResponse;
+
+  const hits: Company[] = [];
+  let unlocated = 0;
+  for (const r of json.results ?? []) {
+    const list = normalizeCompanies(r);
+    const hit = (id && list.find((c) => c.id === id)) || list[0];
+    if (hit) hits.push(hit);
+    else unlocated++;
+  }
+  return { hits, unlocated };
 }

@@ -18,7 +18,7 @@ export function saveRecent(place: Place): Place[] {
   try {
     localStorage.setItem(KEY, JSON.stringify(list));
   } catch {
-    /* stockage indisponible : l'historique n'est qu'un confort */
+    return list;
   }
   return list;
 }
@@ -27,7 +27,7 @@ export function clearRecent(): Place[] {
   try {
     localStorage.removeItem(KEY);
   } catch {
-    /* idem */
+    return [];
   }
   return [];
 }

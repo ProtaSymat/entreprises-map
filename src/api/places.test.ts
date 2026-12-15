@@ -41,7 +41,7 @@ describe("communeToPlace", () => {
   it("construit le libellé avec le département", () => {
     const p = communeToPlace(commune("Saint-Denis", "93066", "93", "Seine-Saint-Denis", 112000))!;
     expect(p.label).toBe("Saint-Denis (93)");
-    expect(p.context).toBe("Seine-Saint-Denis (93) · Région");
+    expect(p.context).toBe("Seine-Saint-Denis (93), Région");
     expect(p.detail).toContain("hab.");
     expect(p.position).toEqual({ lat: 43.61, lng: 3.87 });
   });
@@ -63,6 +63,6 @@ describe("homonymes", () => {
   it("ne compte pas les adresses", () => {
     const addr = featureToPlace({ geometry: { coordinates: [3, 43] }, properties: { id: "a", label: "1 rue X 34000 Montpellier", context: "34, Hérault, Occitanie" } });
     expect(markHomonyms([addr])[0].homonyms).toBe(1);
-    expect(addr.context).toBe("34 · Hérault · Occitanie");
+    expect(addr.context).toBe("Hérault (34), Occitanie");
   });
 });

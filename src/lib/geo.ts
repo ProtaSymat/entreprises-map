@@ -1,6 +1,5 @@
 import type { LatLng } from "../types";
 
-/** Distance à vol d'oiseau en kilomètres (formule de haversine). */
 export function distanceKm(a: LatLng, b: LatLng): number {
   const R = 6371;
   const rad = (d: number) => (d * Math.PI) / 180;

@@ -1,86 +1,132 @@
-import type { CategoryKey, Company } from "../types";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Company } from "../types";
 import type { Place } from "../api/places";
-import { CATEGORIES, CATEGORY_KEYS } from "../lib/categories";
-import { DETAILS, DETAIL_KEYS, type DetailKey, type DetailsState } from "../lib/mapDetails";
+import { CATEGORIES } from "../lib/categories";
 import { SearchBox } from "./SearchBox";
+import { CategoryBadge } from "./CategoryBadge";
+import { useContacts } from "../hooks/useContacts";
+import { STATUS_LABELS } from "../lib/contacts";
 
 interface Props {
-  details: DetailsState;
-  onDetail: (k: DetailKey, v: boolean) => void;
-  radiusKm: number;
-  onRadius: (v: number) => void;
+  zonePanel: ReactNode;
+  analysisPanel: ReactNode;
+  layersPanel: ReactNode;
+  exchangePanel: ReactNode;
+  contactsPanel: ReactNode;
+  comparePanel: ReactNode;
+  timeFiltered: boolean;
   onLocate: () => void;
   onPlace: (p: Place) => void;
+  onCompany: (c: Company) => void;
   hideSoleTraders: boolean;
   onHideSoleTraders: (v: boolean) => void;
-  allCompanies: Company[];
+  hideClosed: boolean;
+  onHideClosed: (v: boolean) => void;
+  apiFilter: boolean;
+  onApiFilter: (v: boolean) => void;
   visible: Company[];
-  active: Set<CategoryKey>;
-  onToggle: (k: CategoryKey) => void;
   onSelect: (c: Company) => void;
-  status: string;
-  hasMore: boolean;
-  loading: boolean;
-  onMore: () => void;
+  status: string[];
+}
+
+const ROW_HEIGHT = 56;
+const OVERSCAN = 6;
+
+function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Company) => void }) {
+  const { book } = useContacts();
+  const ref = useRef<HTMLDivElement>(null);
+  const [first, setFirst] = useState(0);
+  const [height, setHeight] = useState(600);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setHeight(el.clientHeight);
+    const ro = new ResizeObserver(() => setHeight(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (ref.current && ref.current.scrollTop > items.length * ROW_HEIGHT) ref.current.scrollTop = 0;
+  }, [items.length]);
+
+  const start = Math.max(0, first - OVERSCAN);
+  const end = Math.min(items.length, first + Math.ceil(height / ROW_HEIGHT) + OVERSCAN);
+  return (
+    <div className="list" ref={ref} onScroll={(e) => setFirst(Math.floor(e.currentTarget.scrollTop / ROW_HEIGHT))}>
+      <div style={{ height: items.length * ROW_HEIGHT }}>
+        {items.slice(start, end).map((c, i) => (
+          <div key={c.id} className="item" style={{ position: "absolute", top: (start + i) * ROW_HEIGHT, left: 0, right: 0 }} onClick={() => onSelect(c)}>
+            <CategoryBadge category={c.category} size={26} />
+            <div className="item-txt">
+              <b>{c.name}</b>
+              <span className="item-sub">
+                <span>{CATEGORIES[c.category].label}</span>
+                <span className="item-city">{c.city}</span>
+                {c.isClosed && <em className="item-closed">Fermée</em>}
+                {book[c.id] && <em className="item-tracked">{STATUS_LABELS[book[c.id].status]}</em>}
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function Sidebar(p: Props) {
-  const counts: Partial<Record<CategoryKey, number>> = {};
-  p.allCompanies.forEach((c) => (counts[c.category] = (counts[c.category] ?? 0) + 1));
-
+  const trackedCount = Object.keys(useContacts().book).length;
   return (
     <aside>
       <div className="top">
-        <SearchBox onSelect={p.onPlace} />
-        <div className="row">
-          <button className="primary grow" onClick={p.onLocate}>Ma position</button>
-          <button onClick={p.onMore} disabled={!p.hasMore || p.loading}>Charger plus</button>
-        </div>
-        <label className="small">
-          Rayon
-          <input type="range" min={0.2} max={5} step={0.1} value={p.radiusKm} onChange={(e) => p.onRadius(parseFloat(e.target.value))} />
-          <span>{p.radiusKm} km</span>
-        </label>
+        <SearchBox onPlace={p.onPlace} onCompany={p.onCompany} onLocate={p.onLocate} />
+        {p.zonePanel}
         <label className="small">
           <input type="checkbox" checked={p.hideSoleTraders} onChange={(e) => p.onHideSoleTraders(e.target.checked)} />
           Masquer les entrepreneurs individuels
         </label>
+        <label className="small" title={p.timeFiltered ? "Une année est choisie dans la frise : seuls les établissements actifs à cette date sont affichés" : undefined}>
+          <input type="checkbox" checked={p.hideClosed || p.timeFiltered} disabled={p.timeFiltered} onChange={(e) => p.onHideClosed(e.target.checked)} />
+          Masquer les entreprises fermées{p.timeFiltered ? " (date choisie)" : ""}
+        </label>
+        <label className="small" title="L'API ne renvoie alors que les secteurs d'activité cochés dans le panneau Catégories : bien plus rapide dans une zone dense. Cocher une autre catégorie relance le chargement.">
+          <input type="checkbox" checked={p.apiFilter} onChange={(e) => p.onApiFilter(e.target.checked)} />
+          Ne charger que les catégories cochées
+        </label>
       </div>
 
+      <details className="details" open>
+        <summary>Analyse spatiale</summary>
+        {p.analysisPanel}
+      </details>
       <details className="details">
-        <summary>Détails de la carte</summary>
-        <div className="details-grid">
-          {DETAIL_KEYS.map((k) => (
-            <label key={k} className="small">
-              <input type="checkbox" checked={p.details[k]} onChange={(e) => p.onDetail(k, e.target.checked)} />
-              {DETAILS[k].label}
-            </label>
-          ))}
-        </div>
+        <summary>Fond de carte et couches</summary>
+        {p.layersPanel}
+      </details>
+      <details className="details">
+        <summary>Exporter, importer, partager</summary>
+        {p.exchangePanel}
+      </details>
+      <details className="details">
+        <summary>Comparer des zones</summary>
+        {p.comparePanel}
+      </details>
+      <details className="details">
+        <summary>Suivi des contacts{trackedCount ? ` (${trackedCount})` : ""}</summary>
+        {p.contactsPanel}
       </details>
 
-      <div className="chips">
-        {CATEGORY_KEYS.filter((k) => counts[k] || p.allCompanies.length === 0).map((k) => (
-          <span key={k} className={"chip" + (p.active.has(k) ? "" : " off")} onClick={() => p.onToggle(k)}>
-            <i className="dot" style={{ background: CATEGORIES[k].color }} />
-            {CATEGORIES[k].label}{counts[k] ? ` (${counts[k]})` : ""}
-          </span>
+      <ul className="status" aria-live="polite">
+        {p.status.map((line) => (
+          <li key={line}>{line}</li>
         ))}
-      </div>
+      </ul>
 
-      <div className="status">{p.status}</div>
-
-      <div className="list">
-        {p.visible.map((c) => (
-          <div key={c.id} className="item" onClick={() => p.onSelect(c)}>
-            <b><i className="dot" style={{ background: CATEGORIES[c.category].color }} /> {c.name}</b>
-            <span>{CATEGORIES[c.category].label} · {c.city}</span>
-          </div>
-        ))}
-      </div>
+      <CompanyList items={p.visible} onSelect={p.onSelect} />
 
       <div className="note">
-        Sources : API Recherche d'entreprises, API Géo (data.gouv.fr), Géoplateforme IGN, OpenStreetMap. Respecte le RGPD/CNIL pour tout démarchage.
+        Sources : API Recherche d'entreprises (SIRENE), API Géo, Géoplateforme IGN (isochrones, IRIS, WMTS), OpenStreetMap. Respecte le RGPD/CNIL pour tout démarchage.
       </div>
     </aside>
   );

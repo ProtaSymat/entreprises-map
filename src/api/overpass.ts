@@ -22,7 +22,6 @@ export function namesMatch(a: string, b: string): boolean {
 
 interface OsmElement { tags?: Record<string, string> }
 
-/** Cherche une fiche OSM proche portant le même nom, pour récupérer tél / site / horaires. */
 export async function lookupContact(company: Company): Promise<ContactInfo | null> {
   const query = `[out:json][timeout:20];nwr(around:80,${company.lat},${company.lng})["name"];out center tags;`;
   const res = await fetch(OVERPASS, { method: "POST", body: "data=" + encodeURIComponent(query) });

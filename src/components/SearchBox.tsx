@@ -1,6 +1,9 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { highlightSegments, normalizeText, type Place } from "../api/places";
-import { usePlaceSearch } from "../hooks/usePlaceSearch";
+import { useSearch } from "../hooks/useSearch";
+import { classifyQuery } from "../lib/query";
+import type { Company } from "../types";
+import { CategoryBadge } from "./CategoryBadge";
 import { clearRecent, loadRecent, saveRecent } from "../lib/recent";
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -25,11 +28,21 @@ const PinIcon = () => (
   <svg {...svgProps} aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>
 );
 
+const LocateIcon = () => (
+  <svg {...svgProps} aria-hidden="true"><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="8" /><path d="M12 1v3M12 20v3M1 12h3M20 12h3" /></svg>
+);
+
+type Item = { kind: "place"; place: Place; id: string } | { kind: "company"; company: Company; id: string };
+const groupOf = (it: Item) => (it.kind === "company" ? "company" : it.place.kind);
+const GROUP_LABEL = { company: "Entreprises", commune: "Villes", address: "Adresses" } as const;
+
 interface Props {
-  onSelect: (place: Place) => void;
+  onPlace: (place: Place) => void;
+  onCompany: (company: Company) => void;
+  onLocate: () => void;
 }
 
-export function SearchBox({ onSelect }: Props) {
+export function SearchBox({ onPlace, onCompany, onLocate }: Props) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -39,13 +52,22 @@ export function SearchBox({ onSelect }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const { results, loading, error, settledFor } = usePlaceSearch(query);
+  const { places: results, companies, unlocated, loading, error, settledFor } = useSearch(query);
 
   const trimmed = query.trim();
   const showRecent = trimmed.length < 2;
-  const items: Place[] = showRecent ? recent : results;
+  const items: Item[] = useMemo(
+    () =>
+      showRecent
+        ? recent.map((place) => ({ kind: "place" as const, place, id: place.id }))
+        : [
+            ...results.map((place) => ({ kind: "place" as const, place, id: place.id })),
+            ...companies.map((company) => ({ kind: "company" as const, company, id: `company:${company.id}` })),
+          ],
+    [showRecent, recent, results, companies],
+  );
+  const isId = classifyQuery(trimmed).id !== null;
 
-  // Plusieurs villes portent exactement le nom tapé : on ne devine pas, on demande.
   const q = normalizeText(trimmed);
   const ambiguous = !showRecent && results.some((p) => p.kind === "commune" && p.homonyms > 1 && normalizeText(p.name) === q);
 
@@ -62,21 +84,22 @@ export function SearchBox({ onSelect }: Props) {
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
 
-  function choose(p: Place) {
-    setRecent(saveRecent(p));
-    setQuery(p.label);
+  function choose(it: Item) {
+    setQuery(it.kind === "company" ? it.company.name : it.place.label);
     setOpen(false);
     setNudge(false);
     setActive(-1);
     setPending(false);
     inputRef.current?.blur();
-    onSelect(p);
+    if (it.kind === "company") return onCompany(it.company);
+    setRecent(saveRecent(it.place));
+    onPlace(it.place);
   }
 
   function submit() {
     if (active >= 0 && items[active]) return choose(items[active]);
     if (showRecent) return;
-    if (loading) { setPending(true); return; } // on attend la réponse, puis on valide
+    if (loading) { setPending(true); return; }
     if (items.length === 0) return;
     if (ambiguous) { setNudge(true); setActive(0); setOpen(true); return; }
     choose(items[0]);
@@ -106,9 +129,9 @@ export function SearchBox({ onSelect }: Props) {
     }
   }
 
-  const noResult = !showRecent && !loading && !error && settledFor === trimmed && results.length === 0;
+  const noResult = !showRecent && !loading && !error && settledFor === trimmed && items.length === 0;
 
-  let prevKind: Place["kind"] | null = null;
+  let prevGroup: string | null = null;
 
   return (
     <div className="sb" ref={rootRef}>
@@ -126,11 +149,14 @@ export function SearchBox({ onSelect }: Props) {
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder="Ville, code postal ou adresse…"
+          placeholder="Ville, adresse, entreprise ou SIRET…"
           autoComplete="off"
           spellCheck={false}
         />
         {loading && <span className="sb-spin" aria-label="Recherche en cours" />}
+        <button type="button" className="sb-locate" title="Autour de ma position" aria-label="Autour de ma position" onClick={onLocate}>
+          <LocateIcon />
+        </button>
         {!loading && query && (
           <button type="button" className="sb-clear" aria-label="Effacer" onClick={() => { setQuery(""); setOpen(true); inputRef.current?.focus(); }}>
             ×
@@ -146,20 +172,27 @@ export function SearchBox({ onSelect }: Props) {
             </div>
           )}
           {error && <div className="sb-note error">Service de recherche indisponible, réessaie dans un instant.</div>}
-          {noResult && <div className="sb-empty">Aucun lieu trouvé pour « {trimmed} ».</div>}
+          {noResult && (
+            <div className="sb-empty">
+              {unlocated > 0
+                ? "Cette entreprise existe, mais l'API ne donne pas d'adresse géolocalisée : impossible de la placer sur la carte."
+                : isId
+                  ? `Aucune entreprise trouvée pour le numéro « ${trimmed} ».`
+                  : `Aucun résultat pour « ${trimmed} ».`}
+            </div>
+          )}
           {showRecent && recent.length === 0 && (
-            <div className="sb-empty">Tape le nom d'une ville, un code postal ou une adresse.</div>
+            <div className="sb-empty">Cherche une ville, une adresse, un nom d'entreprise ou un numéro SIRET / SIREN.</div>
           )}
 
           <ul className="sb-list" id={listId} role="listbox">
-            {items.map((p, i) => {
-              const header =
-                showRecent
-                  ? i === 0 ? "Récents" : null
-                  : p.kind !== prevKind ? (p.kind === "commune" ? "Villes" : "Adresses") : null;
-              prevKind = p.kind;
+            {items.map((it, i) => {
+              const group = groupOf(it);
+              const header = showRecent ? (i === 0 ? "Récents" : null) : group !== prevGroup ? GROUP_LABEL[group] : null;
+              prevGroup = group;
+              const hl = showRecent ? "" : trimmed;
               return (
-                <li key={p.id} role="presentation">
+                <li key={it.id} role="presentation">
                   {header && (
                     <div className="sb-group">
                       <span>{header}</span>
@@ -174,17 +207,31 @@ export function SearchBox({ onSelect }: Props) {
                     style={{ animationDelay: `${Math.min(i, 8) * 25}ms` }}
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => choose(p)}
+                    onClick={() => choose(it)}
                   >
-                    <span className={"sb-ico " + p.kind}>{p.kind === "commune" ? <CityIcon /> : <PinIcon />}</span>
+                    {it.kind === "company" ? (
+                      <span className="sb-co"><CategoryBadge category={it.company.category} size={34} /></span>
+                    ) : (
+                      <span className={"sb-ico " + it.place.kind}>{it.place.kind === "commune" ? <CityIcon /> : <PinIcon />}</span>
+                    )}
                     <span className="sb-txt">
                       <span className="sb-name">
-                        <span className="sb-nm"><Highlight text={p.name} query={showRecent ? "" : trimmed} /></span>
-                        {p.homonyms > 1 && p.deptCode && <em className="sb-badge">{p.deptCode}</em>}
+                        <span className="sb-nm"><Highlight text={it.kind === "company" ? it.company.name : it.place.name} query={hl} /></span>
+                        {it.kind === "place" && it.place.homonyms > 1 && it.place.deptCode && <em className="sb-badge">{it.place.deptCode}</em>}
                       </span>
                       <span className="sb-ctx">
-                        {p.context}
-                        {p.detail ? ` · ${p.detail}` : ""}
+                        {it.kind === "company" ? (
+                          <>
+                            <span>{it.company.address || it.company.city}</span>
+                            <span>SIRET {it.company.id}</span>
+                            {it.company.isHeadOffice && <span>Siège</span>}
+                          </>
+                        ) : (
+                          <>
+                            <span>{it.place.context}</span>
+                            {it.place.detail && <span>{it.place.detail}</span>}
+                          </>
+                        )}
                       </span>
                     </span>
                   </div>
