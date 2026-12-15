@@ -12,10 +12,12 @@ export interface Company {
   category: CategoryKey;
   address: string;
   city: string;
-  /** true si ce point est le siège social de l'entreprise, false si c'est un établissement local. */
   isHeadOffice: boolean;
   headOfficeCity: string;
   isSoleTrader: boolean;
+  isClosed: boolean;
+  createdAt: string | null;
+  closedAt: string | null;
   lat: number;
   lng: number;
   directors: string[];

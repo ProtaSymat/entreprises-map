@@ -1,37 +1,54 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Circle, CircleMarker, MapContainer, Marker, Popup, ZoomControl, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Popup, ScaleControl, ZoomControl, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import type { CategoryKey, Company, LatLng } from "../types";
 import type { DetailsState } from "../lib/mapDetails";
 import { CATEGORIES } from "../lib/categories";
 import { fmt } from "../lib/format";
+import { bboxOf, type AreaGeometry, type Position } from "../lib/geometry";
+import type { ImportedLayer as ImportedData } from "../lib/importGeo";
+import type { Basemap } from "../lib/urlState";
+import { zoneKey, type Zone } from "../lib/zone";
 import { CompanyDetails } from "./CompanyDetails";
-import { VectorBaseLayer } from "./VectorBaseLayer";
 import { PinLayer } from "./PinLayer";
 import { CategoryBadge } from "./CategoryBadge";
+import { BaseLayers, BASEMAPS } from "./BaseLayers";
+import { PendingLayer, ZoneLayer } from "./ZoneLayer";
+import { DrawLayer } from "./DrawLayer";
+import { ImportedLayer } from "./ImportedLayer";
 import type { Group } from "../lib/group";
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-/** Pilote la caméra : vol animé vers le lieu, zoom doux sur l'entreprise choisie, mode « scan » pendant le chargement. */
-function Controller({ center, radiusKm, selected, scanning }: { center: LatLng | null; radiusKm: number; selected: Company | null; scanning: boolean }) {
+export type MapBounds = [[number, number], [number, number]];
+
+function zoneBounds(zone: Zone): L.LatLngBounds {
+  if (zone.kind === "circle") return L.latLng(zone.center.lat, zone.center.lng).toBounds(zone.radiusKm * 2000);
+  const b = bboxOf(zone.geometry);
+  return L.latLngBounds([b.minLat, b.minLng], [b.maxLat, b.maxLng]);
+}
+
+function Controller({ zone, selected, focus, scanning }: { zone: Zone | null; selected: Company | null; focus: { bounds: MapBounds; key: number } | null; scanning: boolean }) {
   const map = useMap();
   const prevCenter = useRef<LatLng | null>(null);
+  const key = zoneKey(zone);
 
   useEffect(() => {
-    if (!center) return;
-    const sameSpot = prevCenter.current?.lat === center.lat && prevCenter.current?.lng === center.lng;
-    prevCenter.current = center;
-    const bounds = L.latLng(center.lat, center.lng).toBounds(radiusKm * 2000);
-    // Nouveau lieu : grand vol cinématique. Simple changement de rayon : ajustement rapide.
-    // Sur un grand écran, la légende occupe la gauche de la carte : on décale le cadrage pour que le cercle reste visible.
-    const left = map.getSize().x > 800 ? 384 : 30;
-    map.flyToBounds(bounds, { duration: sameSpot ? 0.6 : 2.4, easeLinearity: 0.2, paddingTopLeft: [left, 76], paddingBottomRight: [30, 30] });
-  }, [center, radiusKm, map]);
+    if (!zone) return;
+    const sameSpot = prevCenter.current?.lat === zone.center.lat && prevCenter.current?.lng === zone.center.lng;
+    prevCenter.current = zone.center;
+    const left = map.getSize().x > 800 ? 70 : 30;
+    map.flyToBounds(zoneBounds(zone), { duration: sameSpot ? 0.6 : 2.4, easeLinearity: 0.2, paddingTopLeft: [left, 76], paddingBottomRight: [30, 30] });
+  }, [key, map]);
+
+  useEffect(() => {
+    if (!focus) return;
+    const left = map.getSize().x > 800 ? 70 : 30;
+    map.flyToBounds(focus.bounds, { duration: 0.8, paddingTopLeft: [left, 76], paddingBottomRight: [30, 30], maxZoom: 18 });
+  }, [focus, map]);
 
   useEffect(() => {
     if (!selected) return;
-    // On cadre l'entreprise dans la zone libre : à droite de la légende et assez bas pour que sa fiche (qui s'ouvre au-dessus) reste visible.
     const zoom = Math.max(map.getZoom(), 17);
     const shiftX = map.getSize().x > 800 ? 192 : 0;
     const target = map.unproject(map.project([selected.lat, selected.lng], zoom).subtract([shiftX, 90]), zoom);
@@ -42,10 +59,30 @@ function Controller({ center, radiusKm, selected, scanning }: { center: LatLng |
     map.getContainer().classList.toggle("is-scanning", scanning);
   }, [scanning, map]);
 
+  useEffect(() => {
+    const el = map.getContainer();
+    let drawnAt = map.getZoom();
+    const onZoom = () => el.classList.toggle("is-flying", Math.abs(map.getZoom() - drawnAt) > 1);
+    const onEnd = () => {
+      drawnAt = map.getZoom();
+      el.classList.remove("is-flying");
+    };
+    map.on("zoom", onZoom);
+    map.on("moveend", onEnd);
+    return () => {
+      map.off("zoom", onZoom);
+      map.off("moveend", onEnd);
+    };
+  }, [map]);
+
   return null;
 }
 
-/** Repère du lieu : point bleu, ondes qui se propagent, étiquette avec le nom de la ville. */
+function ContextPicker({ onPick }: { onPick: (p: LatLng) => void }) {
+  useMapEvents({ contextmenu: (e) => onPick({ lat: e.latlng.lat, lng: e.latlng.lng }) });
+  return null;
+}
+
 function CenterMarker({ center, label }: { center: LatLng; label: string | null }) {
   const icon = useMemo(
     () =>
@@ -59,20 +96,13 @@ function CenterMarker({ center, label }: { center: LatLng; label: string | null 
       }),
     [label],
   );
-  // key : un nouveau lieu remonte le repère, donc rejoue l'animation d'apparition.
   return <Marker key={`${center.lat},${center.lng}`} position={[center.lat, center.lng]} icon={icon} interactive={false} keyboard={false} zIndexOffset={-100} />;
 }
 
-/**
- * Ouvre la fiche du marqueur dès que ce composant se monte (donc dès que l'entreprise est sélectionnée).
- * Il doit se monter avec la <Popup> : ainsi, le démontage/remontage de React StrictMode en développement
- * rejoue l'ouverture au lieu de laisser la fiche fermée.
- */
 function PopupOpener({ marker }: { marker: RefObject<L.Marker> }) {
   useEffect(() => {
     const m = marker.current;
     if (!m) return;
-    // Monté en même temps que le marqueur : celui-ci n'est pas encore sur la carte, on attend son ajout.
     const open = () => void m.openPopup();
     if (m.getElement()) open();
     else m.once("add", open);
@@ -81,10 +111,6 @@ function PopupOpener({ marker }: { marker: RefObject<L.Marker> }) {
   return null;
 }
 
-/**
- * Entreprise sélectionnée : seul marqueur HTML de la carte (les autres sont dessinés sur le canvas de PinLayer).
- * Il porte la fiche, s'anime et se place au-dessus des autres ; sa taille suit celle des marqueurs (variable --s).
- */
 const selectedIcons = new Map<CategoryKey, L.DivIcon>();
 function selectedIcon(category: CategoryKey): L.DivIcon {
   let icon = selectedIcons.get(category);
@@ -99,7 +125,6 @@ function SelectedPin({ company: c, onDeselect }: { company: Company; onDeselect:
   const ref = useRef<L.Marker>(null);
   return (
     <Marker ref={ref} position={[c.lat, c.lng]} icon={selectedIcon(c.category)} zIndexOffset={1000} keyboard={false}>
-      {/* autoPan désactivé : il interromprait l'animation de vol vers l'entreprise. */}
       <Popup autoPan={false} eventHandlers={{ remove: () => onDeselect(c) }} minWidth={240}>
         <CompanyDetails company={c} />
       </Popup>
@@ -108,14 +133,14 @@ function SelectedPin({ company: c, onDeselect }: { company: Company; onDeselect:
   );
 }
 
-/** Fiche d'adresse : liste des entreprises qui partagent le même point (même immeuble, même domiciliation). */
 function GroupPopup({ group, onPick, onClose }: { group: Group; onPick: (c: Company) => void; onClose: () => void }) {
   const map = useMap();
+  const position = useMemo(() => [group.lat, group.lng] as [number, number], [group]);
   return (
-    <Popup position={[group.lat, group.lng]} autoPanPaddingTopLeft={[map.getSize().x > 800 ? 390 : 20, 76]} autoPanPaddingBottomRight={[20, 20]} minWidth={260} maxWidth={320} offset={[0, -14]} eventHandlers={{ remove: onClose }}>
+    <Popup position={position} autoPanPaddingTopLeft={[map.getSize().x > 800 ? 390 : 20, 76]} autoPanPaddingBottomRight={[20, 20]} minWidth={260} maxWidth={320} offset={[0, -14]} eventHandlers={{ remove: onClose }}>
       <div className="grp-pop">
         <h3>{group.companies.length} entreprises à cette adresse</h3>
-        {group.companies[0].address && <div className="grp-addr">{group.companies[0].address} · {group.companies[0].city}</div>}
+        <div className="grp-addr">{group.companies[0].address || group.companies[0].city}</div>
         <ul>
           {group.companies.map((c) => (
             <li key={c.id}>
@@ -132,24 +157,34 @@ function GroupPopup({ group, onPick, onClose }: { group: Group; onPick: (c: Comp
 }
 
 interface Props {
-  center: LatLng | null;
-  placeLabel: string | null;
-  radiusKm: number;
+  zone: Zone | null;
+  anchor: { pos: LatLng; label: string } | null;
   companies: Company[];
+  showPins: boolean;
   loading: boolean;
-  /** Avancement du lot en cours, de 0 à 1. */
   progress: number;
+  loadingLabel?: string;
+  pending: AreaGeometry[];
   selected: Company | null;
   details: DetailsState;
+  basemap: Basemap;
+  cadastre: boolean;
+  analysisLayers?: ReactNode;
+  focus: { bounds: MapBounds; key: number } | null;
+  drawing: boolean;
+  onDrawDone: (ring: Position[]) => void;
+  onDrawCancel: () => void;
+  imported: ImportedData | null;
+  onPickPoint: (p: LatLng) => void;
   onSelect: (c: Company) => void;
-  /** Appelé quand la fiche d'une entreprise se ferme : ne désélectionne que si c'est toujours elle. */
   onDeselect: (c: Company) => void;
-  /** Éléments posés par-dessus la carte (ex : la fenêtre « charger plus »). */
   overlay?: ReactNode;
 }
 
-export function MapView({ center, placeLabel, radiusKm, companies, loading, progress, selected, details, onSelect, onDeselect, overlay }: Props) {
+export function MapView(p: Props) {
+  const { zone, anchor, companies, loading, progress, selected } = p;
   const [group, setGroup] = useState<Group | null>(null);
+  useEffect(() => setGroup(null), [p.showPins]);
   return (
     <MapContainer
       center={[46.6, 2.5]}
@@ -163,20 +198,16 @@ export function MapView({ center, placeLabel, radiusKm, companies, loading, prog
       className="map"
     >
       <ZoomControl position="topright" />
-      <VectorBaseLayer details={details} />
-      <Controller center={center} radiusKm={radiusKm} selected={selected} scanning={loading} />
+      <ScaleControl position="bottomleft" imperial={false} maxWidth={120} />
+      <BaseLayers basemap={p.basemap} cadastre={p.cadastre} details={p.details} />
+      <Controller zone={zone} selected={selected} focus={p.focus} scanning={loading} />
+      <ContextPicker onPick={p.onPickPoint} />
 
-      {center && (
-        <>
-          <Circle
-            center={[center.lat, center.lng]}
-            radius={radiusKm * 1000}
-            pathOptions={{ color: "#2563eb", weight: 2, fillColor: "#2563eb", fillOpacity: 0.06, className: "radius-ring" }}
-            interactive={false}
-          />
-          <CenterMarker center={center} label={placeLabel} />
-        </>
-      )}
+      {zone && <ZoneLayer zone={zone} filled={!p.analysisLayers} />}
+      {zone && <PendingLayer areas={p.pending} />}
+      {anchor && <CenterMarker center={anchor.pos} label={anchor.label} />}
+      {p.imported && <ImportedLayer layer={p.imported} />}
+      {p.analysisLayers}
 
       {selected && (
         <CircleMarker
@@ -188,30 +219,29 @@ export function MapView({ center, placeLabel, radiusKm, companies, loading, prog
         />
       )}
 
-      <PinLayer companies={companies} onSelect={onSelect} onGroup={setGroup} />
-      {group && <GroupPopup key={group.key} group={group} onPick={onSelect} onClose={() => setGroup(null)} />}
-      {selected && <SelectedPin key={selected.id} company={selected} onDeselect={onDeselect} />}
+      {p.showPins && <PinLayer companies={companies} onSelect={p.onSelect} onGroup={setGroup} />}
+      {group && <GroupPopup key={group.key} group={group} onPick={p.onSelect} onClose={() => setGroup(null)} />}
+      {selected && <SelectedPin key={selected.id} company={selected} onDeselect={p.onDeselect} />}
+      {p.drawing && <DrawLayer onDone={p.onDrawDone} onCancel={p.onDrawCancel} />}
 
-      {center && (
-        <div className="hud" key={placeLabel ?? "pos"}>
+      {zone && (
+        <div className="hud" key={zone.label}>
           <span className={"hud-dot" + (loading ? " busy" : "")} />
-          <b>{placeLabel ?? "Zone de recherche"}</b>
-          <span className="hud-sep">·</span>
-          <span>
+          <b>{zone.label}</b>
+          <span className="hud-count">
             {loading
-              ? `Chargement… ${Math.round(progress * 100)} % · ${fmt(companies.length)}`
+              ? p.loadingLabel ?? `Chargement ${Math.round(progress * 100)} %`
               : `${fmt(companies.length)} entreprise${companies.length > 1 ? "s" : ""}`}
           </span>
           {loading && <span className="hud-bar" aria-hidden="true"><i style={{ width: `${Math.round(progress * 100)}%` }} /></span>}
         </div>
       )}
 
-      {overlay}
+      {p.overlay}
 
       <div className="attribution">
-        <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>{" "}
-        &copy; <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a>{" "}
-        Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
+        {BASEMAPS[p.basemap].attribution}
+        {p.cadastre && p.basemap === "plan" ? ", cadastre © IGN" : ""}
       </div>
     </MapContainer>
   );

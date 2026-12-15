@@ -1,30 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Company } from "../types";
 import type { Place } from "../api/places";
 import { CATEGORIES } from "../lib/categories";
-import { DETAILS, DETAIL_KEYS, type DetailKey, type DetailsState } from "../lib/mapDetails";
 import { SearchBox } from "./SearchBox";
 import { CategoryBadge } from "./CategoryBadge";
 
 interface Props {
-  details: DetailsState;
-  onDetail: (k: DetailKey, v: boolean) => void;
-  radiusKm: number;
-  onRadius: (v: number) => void;
+  zonePanel: ReactNode;
+  analysisPanel: ReactNode;
+  layersPanel: ReactNode;
+  exchangePanel: ReactNode;
+  timeFiltered: boolean;
   onLocate: () => void;
   onPlace: (p: Place) => void;
   onCompany: (c: Company) => void;
   hideSoleTraders: boolean;
   onHideSoleTraders: (v: boolean) => void;
+  hideClosed: boolean;
+  onHideClosed: (v: boolean) => void;
+  apiFilter: boolean;
+  onApiFilter: (v: boolean) => void;
   visible: Company[];
   onSelect: (c: Company) => void;
-  status: string;
+  status: string[];
 }
 
-const ROW_HEIGHT = 56; // doit correspondre à .item { height } dans styles.css
+const ROW_HEIGHT = 56;
 const OVERSCAN = 6;
 
-/** Liste « virtuelle » : seules les lignes visibles sont dans le DOM, donc 10 000 entreprises ne coûtent pas plus que 20. */
 function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Company) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [first, setFirst] = useState(0);
@@ -39,7 +42,6 @@ function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Comp
     return () => ro.disconnect();
   }, []);
 
-  // La liste change (filtre, nouveau lieu) : on revient en haut plutôt que de rester dans le vide.
   useEffect(() => {
     if (ref.current && ref.current.scrollTop > items.length * ROW_HEIGHT) ref.current.scrollTop = 0;
   }, [items.length]);
@@ -54,7 +56,11 @@ function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Comp
             <CategoryBadge category={c.category} size={26} />
             <div className="item-txt">
               <b>{c.name}</b>
-              <span>{CATEGORIES[c.category].label} · {c.city}</span>
+              <span className="item-sub">
+                <span>{CATEGORIES[c.category].label}</span>
+                <span className="item-city">{c.city}</span>
+                {c.isClosed && <em className="item-closed">Fermée</em>}
+              </span>
             </div>
           </div>
         ))}
@@ -68,35 +74,44 @@ export function Sidebar(p: Props) {
     <aside>
       <div className="top">
         <SearchBox onPlace={p.onPlace} onCompany={p.onCompany} onLocate={p.onLocate} />
-        <label className="small">
-          Rayon
-          <input type="range" min={0.2} max={5} step={0.1} value={p.radiusKm} onChange={(e) => p.onRadius(parseFloat(e.target.value))} />
-          <span>{p.radiusKm} km</span>
-        </label>
+        {p.zonePanel}
         <label className="small">
           <input type="checkbox" checked={p.hideSoleTraders} onChange={(e) => p.onHideSoleTraders(e.target.checked)} />
           Masquer les entrepreneurs individuels
         </label>
+        <label className="small" title={p.timeFiltered ? "Une année est choisie dans la frise : seuls les établissements actifs à cette date sont affichés" : undefined}>
+          <input type="checkbox" checked={p.hideClosed || p.timeFiltered} disabled={p.timeFiltered} onChange={(e) => p.onHideClosed(e.target.checked)} />
+          Masquer les entreprises fermées{p.timeFiltered ? " (date choisie)" : ""}
+        </label>
+        <label className="small" title="L'API ne renvoie alors que les secteurs d'activité cochés dans la légende : bien plus rapide dans une zone dense. Cocher une autre catégorie relance le chargement.">
+          <input type="checkbox" checked={p.apiFilter} onChange={(e) => p.onApiFilter(e.target.checked)} />
+          Ne charger que les catégories cochées
+        </label>
       </div>
 
+      <details className="details" open>
+        <summary>Analyse spatiale</summary>
+        {p.analysisPanel}
+      </details>
       <details className="details">
-        <summary>Détails de la carte</summary>
-        <div className="details-grid">
-          {DETAIL_KEYS.map((k) => (
-            <label key={k} className="small">
-              <input type="checkbox" checked={p.details[k]} onChange={(e) => p.onDetail(k, e.target.checked)} />
-              {DETAILS[k].label}
-            </label>
-          ))}
-        </div>
+        <summary>Fond de carte et couches</summary>
+        {p.layersPanel}
+      </details>
+      <details className="details">
+        <summary>Exporter, importer, partager</summary>
+        {p.exchangePanel}
       </details>
 
-      <div className="status">{p.status}</div>
+      <ul className="status" aria-live="polite">
+        {p.status.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
 
       <CompanyList items={p.visible} onSelect={p.onSelect} />
 
       <div className="note">
-        Sources : API Recherche d'entreprises, API Géo (data.gouv.fr), Géoplateforme IGN, OpenStreetMap. Respecte le RGPD/CNIL pour tout démarchage.
+        Sources : API Recherche d'entreprises (SIRENE), API Géo, Géoplateforme IGN (isochrones, IRIS, WMTS), OpenStreetMap. Respecte le RGPD/CNIL pour tout démarchage.
       </div>
     </aside>
   );

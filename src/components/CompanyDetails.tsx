@@ -27,16 +27,14 @@ export function CompanyDetails({ company }: { company: Company }) {
   return (
     <div className="pop">
       <h3>{company.name}</h3>
+      {company.isClosed && <div className="pop-closed">Fermée définitivement</div>}
       <div className="meta">
-        <span className="pop-cat"><CategoryBadge category={company.category} size={18} />{CATEGORIES[company.category].label}</span> · NAF {company.naf}
-        <br />
-        {company.address}
-        {!company.isHeadOffice && company.headOfficeCity && (
-          <>
-            <br />
-            <em>Établissement local · siège social à {company.headOfficeCity}</em>
-          </>
-        )}
+        <div className="pop-line">
+          <span className="pop-cat"><CategoryBadge category={company.category} size={18} />{CATEGORIES[company.category].label}</span>
+          <span className="pop-naf">NAF {company.naf}</span>
+        </div>
+        <div>{company.address}</div>
+        {!company.isHeadOffice && company.headOfficeCity && <em>Établissement local, siège social à {company.headOfficeCity}</em>}
       </div>
       {company.directors.length > 0 && !company.isSoleTrader && (
         <div className="meta">Dirigeants : {company.directors.join(", ")}</div>

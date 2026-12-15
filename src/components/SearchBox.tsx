@@ -68,7 +68,6 @@ export function SearchBox({ onPlace, onCompany, onLocate }: Props) {
   );
   const isId = classifyQuery(trimmed).id !== null;
 
-  // Plusieurs villes portent exactement le nom tapé : on ne devine pas, on demande.
   const q = normalizeText(trimmed);
   const ambiguous = !showRecent && results.some((p) => p.kind === "commune" && p.homonyms > 1 && normalizeText(p.name) === q);
 
@@ -100,7 +99,7 @@ export function SearchBox({ onPlace, onCompany, onLocate }: Props) {
   function submit() {
     if (active >= 0 && items[active]) return choose(items[active]);
     if (showRecent) return;
-    if (loading) { setPending(true); return; } // on attend la réponse, puis on valide
+    if (loading) { setPending(true); return; }
     if (items.length === 0) return;
     if (ambiguous) { setNudge(true); setActive(0); setOpen(true); return; }
     choose(items[0]);
@@ -221,9 +220,18 @@ export function SearchBox({ onPlace, onCompany, onLocate }: Props) {
                         {it.kind === "place" && it.place.homonyms > 1 && it.place.deptCode && <em className="sb-badge">{it.place.deptCode}</em>}
                       </span>
                       <span className="sb-ctx">
-                        {it.kind === "company"
-                          ? `${it.company.address ? it.company.address + " · " : ""}${it.company.city} · SIRET ${it.company.id}${it.company.isHeadOffice ? " · siège" : ""}`
-                          : `${it.place.context}${it.place.detail ? ` · ${it.place.detail}` : ""}`}
+                        {it.kind === "company" ? (
+                          <>
+                            <span>{it.company.address || it.company.city}</span>
+                            <span>SIRET {it.company.id}</span>
+                            {it.company.isHeadOffice && <span>Siège</span>}
+                          </>
+                        ) : (
+                          <>
+                            <span>{it.place.context}</span>
+                            {it.place.detail && <span>{it.place.detail}</span>}
+                          </>
+                        )}
                       </span>
                     </span>
                   </div>
