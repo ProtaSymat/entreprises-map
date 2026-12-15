@@ -4,15 +4,10 @@ export type DetailKey =
 
 export interface DetailRule {
   label: string;
-  /** Une couche du style est concernée si son id correspond à ce motif. */
   pattern: RegExp;
   defaultVisible: boolean;
 }
 
-/**
- * Le style OpenFreeMap suit le schéma OpenMapTiles : on repère les couches par leur id.
- * Les motifs sont volontairement larges pour rester valides si le style évolue.
- */
 export const DETAILS: Record<DetailKey, DetailRule> = {
   houseNumbers: { label: "Numéros de maison",         pattern: /house.?number/i,                         defaultVisible: false },
   pois:         { label: "Pictos (commerces, POI)",   pattern: /(^|[_-])poi([_-]|$)/i,                   defaultVisible: false },
@@ -32,7 +27,6 @@ export const DEFAULT_DETAILS: DetailsState = Object.fromEntries(
   DETAIL_KEYS.map((k) => [k, DETAILS[k].defaultVisible]),
 ) as DetailsState;
 
-/** Renvoie true si la couche doit être cachée pour l'état courant. */
 export function shouldHide(layerId: string, state: DetailsState): boolean {
   return DETAIL_KEYS.some((k) => !state[k] && DETAILS[k].pattern.test(layerId));
 }
