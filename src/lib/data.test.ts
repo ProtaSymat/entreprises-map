@@ -23,10 +23,11 @@ describe("analyse temporelle", () => {
   });
   it("compte créations, fermetures et stock par année", () => {
     const old = { ...base, createdAt: "1975-01-01" };
-    const t = buildTimeline([base, closed, old, { ...base, createdAt: null }], 2016, 2010);
+    const placeholder = { ...base, createdAt: "1900-01-01" };
+    const t = buildTimeline([base, closed, old, placeholder, { ...base, createdAt: null }], 2016, 2010);
     const at = (y: number) => t.bins.find((b) => b.year === y)!;
     expect(t.before).toBe(1);
-    expect(t.unknown).toBe(1);
+    expect(t.unknown).toBe(2);
     expect(at(2010)).toMatchObject({ created: 1, closed: 0, stock: 2 });
     expect(at(2012)).toMatchObject({ created: 1, stock: 3 });
     expect(at(2015)).toMatchObject({ closed: 1, stock: 2 });

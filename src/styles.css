@@ -248,6 +248,14 @@ select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; ba
 .tl-tick { fill: #666; font-size: 10px; font-variant-numeric: tabular-nums; }
 .tl-created { fill: var(--tl-created); }
 .tl-closed { fill: var(--tl-closed); }
+.tl-partial { opacity: .55; }
+.tl-grid { stroke: #eef0f3; stroke-width: 1; }
+.tl-tabs { flex: 0 0 auto; padding: 2px; }
+.tl-tabs button { flex: 0 0 auto; padding: 2px 9px; font-size: 12px; }
+.tl-legend i.tl-swatch { width: 14px; height: 0; border-radius: 0; border-top: 2px solid; vertical-align: 3px; }
+.tl-legend i.tl-swatch.dashed { border-top-style: dashed; }
+.tl-note { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+.tl-summary .tl-muted + .tl-muted { margin-left: 8px; }
 .tl-dim { opacity: .3; }
 .tl-cursor { stroke: #191919; stroke-width: 1.5; stroke-dasharray: 3 3; }
 .tl-tip { position: absolute; top: 16px; display: grid; gap: 1px; padding: 6px 9px; border-radius: 8px; background: #191919; color: #fff; font-size: 11px; pointer-events: none; white-space: nowrap; }

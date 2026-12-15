@@ -131,7 +131,14 @@ L'API ne cherche que dans un cercle. Pour une zone quelconque, on l'interroge su
 
 ### Dynamique temporelle
 
-La frise en bas de la carte montre les créations (au-dessus de l'axe) et les fermetures (en dessous) par année depuis 1980. On peut aussi l'afficher en tableau. Choisir une année, ou lancer la lecture, affiche les établissements **actifs au 31 décembre** de cette année : créés avant, et non fermés à cette date. Les établissements sans date exploitable sont comptés à part.
+La frise en bas de la carte partage un même axe, de 2000 à aujourd'hui, entre quatre vues :
+
+- **Établissements** : créations (au-dessus de l'axe) et fermetures (en dessous) par année dans la zone. Choisir une année, ou lancer la lecture, affiche les établissements **actifs au 31 décembre** de cette année. L'année en cours est grisée, puisqu'elle n'est pas finie.
+- **Salariés**, **Embauches** et **Chômage** : les séries trimestrielles de l'onglet Emploi, chargées seulement quand on ouvre la vue.
+
+Chaque vue a son tableau. Le curseur d'année reste visible d'une vue à l'autre, pour lire au même moment l'évolution des établissements et celle du marché du travail.
+
+L'historique des établissements est reconstitué à partir du répertoire actuel. Le répertoire garde mal les établissements fermés depuis longtemps : sur un échantillon lyonnais, aucune fermeture n'est datée d'avant 1990, et les années 2000 en comptent deux fois moins que les années 2010. La frise commence donc en 2000, avec un avertissement. La date du 1er janvier 1900, utilisée par SIRENE quand la vraie date est inconnue, est traitée comme absente.
 
 ### Échanges avec un SIG
 
@@ -160,18 +167,23 @@ La fiche affiche aussi les cinq dernières annonces BODACC de l'entreprise et si
 
 ## Emploi
 
-L'onglet Emploi réunit quatre sources, chacune à son échelle, écrite dans l'interface :
+L'onglet Emploi privilégie la donnée la plus récente, puis descend vers des échelles plus fines quand elles existent. Chaque chiffre affiche sa période et son échelle.
 
-| Section | Source | Échelle |
-| --- | --- | --- |
-| Projets de recrutement | France Travail, enquête Besoins en main-d'œuvre | département |
-| Employeurs dans la zone | SIRENE (caractère employeur, tranche d'effectif de l'établissement) | zone d'étude |
-| Emploi salarié privé | URSSAF, effectifs par commune et code APE | commune au centre de la zone |
-| Chômage | INSEE, recensement (API Melodi) | commune, zone d'emploi, France |
+| Section | Source | Échelle | Fraîcheur |
+| --- | --- | --- | --- |
+| Recrutements prévus | France Travail, enquête Besoins en main-d'œuvre | bassin d'emploi | annuelle, publiée au printemps |
+| Embauches | URSSAF, déclarations préalables à l'embauche (privé hors intérim, CVS) | département | trimestrielle, T+60 jours |
+| Chômage | INSEE, taux localisés au sens du BIT (BDM, CVS) | département et France métropolitaine | trimestrielle |
+| Chômage, recensement | INSEE, recensement (API Melodi) | commune, zone d'emploi, France | millésime à 5 ans d'écart |
+| Salariés du privé | URSSAF, séries trimestrielles (CVS, intérim compris) | zone d'emploi | trimestrielle, T+80 jours |
+| Salariés par secteur | URSSAF, effectifs au 31/12 par commune et code APE | commune au centre de la zone | annuelle, fin d'année + 150 jours |
+| Employeurs dans la zone | SIRENE (caractère employeur, tranche d'effectif) | zone d'étude | quotidienne |
 
-- La tranche d'effectif manque pour environ deux tiers des établissements. L'outil n'en tire donc pas de nombre de salariés : il compte les employeurs et donne la taille quand elle est connue, avec sa part de couverture. Les salariés viennent de l'URSSAF.
-- La BMO n'a pas de correspondance commune → bassin en open data : elle est agrégée par département. `scripts/build_bmo.py` transforme le fichier Excel publié par France Travail en `public/data/bmo-2026.json` (120 Ko). Les effectifs inférieurs à 5 sont masqués par la source et comptés à 0, soit moins de 2,3 % des projets.
-- URSSAF et INSEE sont interrogés directement depuis le navigateur, sans clé. Les réponses sont gardées en mémoire par commune.
+- Les séries URSSAF et INSEE sont lues en direct, sans clé : la dernière année ou le dernier trimestre publié s'affiche dès sa sortie. Les réponses sont gardées en mémoire par commune.
+- La BMO est un fichier statique. `scripts/build_bmo.py` croise le fichier open data de l'enquête et le référentiel commune → bassin publié avec la méthodologie, et écrit un JSON par département dans `public/data/bmo-2026/` (25 Ko au plus). Chaque nouvelle édition demande de relancer le script avec les deux fichiers de l'année et de changer `BMO_YEAR` dans `src/api/labour.ts`. Une commune absente du référentiel retombe sur le total du département.
+- La BMO remplace par `*` les effectifs couverts par le secret statistique. Ils ne sont pas comptés : les totaux sont des minimums, et le nombre de métiers masqués est affiché.
+- Le taux du recensement (déclaratif, 15 à 64 ans) est plus élevé que le taux BIT. Les deux sont présentés dans des tableaux séparés pour ne pas les comparer entre eux.
+- La tranche d'effectif manque pour environ deux tiers des établissements. L'outil n'en tire donc pas de nombre de salariés : il compte les employeurs et donne la taille quand elle est connue, avec sa part de couverture.
 
 ## RGPD
 

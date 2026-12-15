@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import zipfile
 import xml.etree.ElementTree as ET
@@ -36,42 +37,77 @@ def number(v):
     try:
         return int(float(v))
     except (TypeError, ValueError):
-        return 0
+        return None
 
 
-def main(src, dst, year):
-    depts = defaultdict(lambda: {"name": "", "jobs": defaultdict(lambda: [0, 0, 0]), "total": [0, 0, 0], "masked": 0})
-    labels = {}
-    for row in read_sheet(src, "xl/worksheets/sheet2.xml"):
-        code = (row.get("Dept") or "").strip()
-        if not code:
+def new_area():
+    return {"name": "", "jobs": defaultdict(lambda: [0, 0, 0]), "total": [0, 0, 0], "masked": 0}
+
+
+def add(area, job, values):
+    for i, v in enumerate(values):
+        n = number(v)
+        if n is None:
+            if i == 0:
+                area["masked"] += 1
             continue
-        d = depts[code]
-        d["name"] = (row.get("NomDept") or "").strip()
+        area["jobs"][job][i] += n
+        area["total"][i] += n
+
+
+def export(area, labels):
+    jobs = sorted(area["jobs"].items(), key=lambda kv: -kv[1][0])[:TOP_JOBS]
+    return {
+        "name": area["name"],
+        "projects": area["total"][0],
+        "difficult": area["total"][1],
+        "seasonal": area["total"][2],
+        "masked": area["masked"],
+        "jobs": [{"label": labels[j], "projects": v[0], "difficult": v[1], "seasonal": v[2]} for j, v in jobs if v[0] > 0],
+    }
+
+
+def main(bmo_path, bassins_path, out_dir, year):
+    bassin_col = f"BE{str(year)[2:]}"
+    bassins = defaultdict(new_area)
+    depts = defaultdict(new_area)
+    labels = {}
+    for row in read_sheet(bmo_path, "xl/worksheets/sheet2.xml"):
+        dept = (row.get("Dept") or "").strip()
+        code = (row.get(bassin_col) or "").strip()
+        if not dept or not code:
+            continue
         job = row["Code métier BMO"]
         labels[job] = row["Nom métier BMO"].strip()
         values = [row.get("met"), row.get("xmet"), row.get("smet")]
-        if any(v is not None and not str(v).replace(".", "").isdigit() for v in values):
-            d["masked"] += 1
-        for i, v in enumerate(values):
-            n = number(v)
-            d["jobs"][job][i] += n
-            d["total"][i] += n
-    out = {"year": year, "source": "France Travail, enquête Besoins en main-d'œuvre", "departments": {}}
-    for code, d in sorted(depts.items()):
-        jobs = sorted(d["jobs"].items(), key=lambda kv: -kv[1][0])[:TOP_JOBS]
-        out["departments"][code] = {
-            "name": d["name"],
-            "projects": d["total"][0],
-            "difficult": d["total"][1],
-            "seasonal": d["total"][2],
-            "jobs": [{"label": labels[j], "projects": v[0], "difficult": v[1], "seasonal": v[2]} for j, v in jobs if v[0] > 0],
+        bassins[code]["name"] = (row.get(f"NOM{bassin_col}") or "").strip()
+        depts[dept]["name"] = (row.get("NomDept") or "").strip()
+        add(bassins[code], job, values)
+        add(depts[dept], job, values)
+
+    communes = defaultdict(dict)
+    for row in read_sheet(bassins_path, "xl/worksheets/sheet1.xml"):
+        commune = (row.get("code_commune") or "").strip()
+        bassin = (row.get(f"code_bassin_{year}") or "").strip()
+        if commune and bassin in bassins:
+            dept = commune[:3] if commune.startswith("97") else commune[:2]
+            communes[dept][commune] = bassin
+
+    os.makedirs(out_dir, exist_ok=True)
+    for dept, area in depts.items():
+        used = sorted(set(communes[dept].values()))
+        payload = {
+            "year": year,
+            "department": {"code": dept, **export(area, labels)},
+            "bassins": {b: export(bassins[b], labels) for b in used},
+            "communes": communes[dept],
         }
-    with open(dst, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
-    masked = sum(d["masked"] for d in depts.values())
-    print(f"{len(depts)} départements, {masked} lignes avec valeurs masquées -> {dst}")
+        with open(os.path.join(out_dir, f"{dept}.json"), "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+    mapped = sum(len(c) for c in communes.values())
+    masked = sum(b["masked"] for b in bassins.values())
+    print(f"{len(depts)} départements, {len(bassins)} bassins, {mapped} communes, {masked} métiers masqués -> {out_dir}")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+    main(sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]))

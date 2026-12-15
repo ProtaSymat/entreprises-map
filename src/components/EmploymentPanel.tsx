@@ -2,7 +2,9 @@ import { useMemo, type ReactNode } from "react";
 import type { Company, LatLng } from "../types";
 import { bandLabel, employmentSummary, SIZE_CLASSES } from "../lib/staff";
 import { fmt } from "../lib/format";
+import { pct, signedPct, signedPoints } from "../lib/labourFormat";
 import { useLabour } from "../hooks/useLabour";
+import { latest, quarterLabel, yearAgo, yearOnYear } from "../api/labour";
 import { CategoryBadge } from "./CategoryBadge";
 
 interface Props {
@@ -12,15 +14,6 @@ interface Props {
   partial: boolean;
   onSelect: (c: Company) => void;
 }
-
-const pct = (v: number | null | undefined, digits = 0) =>
-  v === null || v === undefined || !Number.isFinite(v) ? "–" : `${(v * 100).toLocaleString("fr-FR", { minimumFractionDigits: digits, maximumFractionDigits: digits })} %`;
-
-const change = (now: number, before: number | null) => {
-  if (!before) return null;
-  const d = now / before - 1;
-  return `${d > 0 ? "+" : ""}${(d * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % sur un an`;
-};
 
 function Section({ title, figure, open, children }: { title: string; figure?: string | null; open?: boolean; children: ReactNode }) {
   return (
@@ -34,13 +27,24 @@ function Section({ title, figure, open, children }: { title: string; figure?: st
   );
 }
 
-function Bar({ share }: { share: number }) {
+function Bars({ items }: { items: { label: string; count: number }[] }) {
+  const max = Math.max(1, ...items.map((i) => i.count));
   return (
-    <span className="emp-bar" aria-hidden="true">
-      <i style={{ width: `${Math.max(2, Math.min(100, share * 100))}%` }} />
-    </span>
+    <ul className="emp-bars">
+      {items.map((s) => (
+        <li key={s.label}>
+          <span title={s.label}>{s.label}</span>
+          <span className="emp-bar" aria-hidden="true">
+            <i style={{ width: `${Math.max(2, (s.count / max) * 100)}%` }} />
+          </span>
+          <b>{fmt(s.count)}</b>
+        </li>
+      ))}
+    </ul>
   );
 }
+
+const Unavailable = ({ error, what }: { error: boolean; what: string }) => <p className="a-note">{error ? `${what} indisponible pour le moment.` : `Pas de données ${what} ici.`}</p>;
 
 export function EmploymentPanel({ center, companies, loading, partial, onSelect }: Props) {
   const { data, loading: labourLoading, error } = useLabour(center);
@@ -49,10 +53,19 @@ export function EmploymentPanel({ center, companies, loading, partial, onSelect 
   if (!center) return <p className="a-note emp-empty">Choisis une zone pour voir qui recrute et qui emploie autour.</p>;
 
   const recruitment = data?.recruitment.data;
-  const salaried = data?.salaried.data;
-  const unemployment = data?.unemployment.data;
-  const commune = data?.commune.name;
-  const maxClass = Math.max(1, ...SIZE_CLASSES.map((k) => summary.classes[k]));
+  const hires = data?.hires.data;
+  const rates = data?.rates.data;
+  const census = data?.census.data;
+  const communeSalaried = data?.communeSalaried.data;
+  const zoneSalaried = data?.zoneSalaried.data ?? null;
+  const lastHires = hires ? latest(hires.total) : null;
+  const lastCdi = hires ? latest(hires.byContract.CDI) : null;
+  const lastLongCdd = hires ? latest(hires.byContract["CDD de plus d'un mois"]) : null;
+  const lastRate = rates ? latest(rates.department.points) : null;
+  const lastFrance = rates ? latest(rates.france.points) : null;
+  const lastZone = zoneSalaried ? latest(zoneSalaried) : null;
+  const hiresChange = hires ? signedPct(yearOnYear(hires.total)) : null;
+  const zoneChange = zoneSalaried ? signedPct(yearOnYear(zoneSalaried)) : null;
 
   return (
     <div className="employment">
@@ -60,11 +73,11 @@ export function EmploymentPanel({ center, companies, loading, partial, onSelect 
       {labourLoading && !data && <p className="a-note">Chargement des données emploi…</p>}
 
       {data && (
-        <Section title={recruitment ? `Projets de recrutement ${recruitment.year}` : "Projets de recrutement"} figure={recruitment ? fmt(recruitment.projects) : null} open>
+        <Section title={recruitment ? `Recrutements prévus en ${recruitment.year}` : "Recrutements prévus"} figure={recruitment ? fmt(recruitment.projects) : null} open>
           {recruitment ? (
             <>
               <p className="emp-lead">
-                {recruitment.department.name} : {pct(recruitment.difficult / recruitment.projects)} jugés difficiles, {pct(recruitment.seasonal / recruitment.projects)} saisonniers.
+                {recruitment.scope === "bassin" ? `Bassin ${recruitment.name}` : recruitment.name} : {pct(recruitment.difficult / recruitment.projects)} des projets jugés difficiles, {pct(recruitment.seasonal / recruitment.projects)} saisonniers.
               </p>
               <table className="emp-table">
                 <thead>
@@ -84,11 +97,110 @@ export function EmploymentPanel({ center, companies, loading, partial, onSelect 
                   ))}
                 </tbody>
               </table>
-              <p className="a-note">Enquête Besoins en main-d'œuvre de France Travail, à l'échelle du département. Les effectifs inférieurs à 5 sont masqués par la source.</p>
+              <p className="a-note">
+                Enquête Besoins en main-d'œuvre {recruitment.year} de France Travail, menée fin {recruitment.year - 1} auprès des employeurs, {recruitment.scope === "bassin" ? "à l'échelle du bassin d'emploi" : "à l'échelle du département"}.
+                {recruitment.masked > 0 && ` ${fmt(recruitment.masked)} métiers couverts par le secret statistique ne sont pas comptés : le total est un minimum.`}
+              </p>
             </>
           ) : (
-            <p className="a-note">{data.recruitment.error ? "Enquête BMO indisponible." : "Pas de données BMO pour ce département."}</p>
+            <Unavailable error={data.recruitment.error} what="BMO" />
           )}
+        </Section>
+      )}
+
+      {data && (
+        <Section title={lastHires ? `Embauches ${quarterLabel(lastHires.date)}` : "Embauches"} figure={lastHires ? fmt(lastHires.value) : null}>
+          {hires && lastHires ? (
+            <>
+              <p className="emp-lead">
+                Département {hires.department} : {fmt(lastHires.value)} déclarations d'embauche{hiresChange ? `, ${hiresChange} sur un an` : ""}. {pct(((lastCdi?.value ?? 0) + (lastLongCdd?.value ?? 0)) / lastHires.value)} pour plus d'un mois, dont {pct((lastCdi?.value ?? 0) / lastHires.value)} en CDI.
+              </p>
+              <Bars items={hires.sectors} />
+              <p className="a-note">URSSAF, déclarations préalables à l'embauche du trimestre, secteur privé hors intérim, corrigées des variations saisonnières.</p>
+            </>
+          ) : (
+            <Unavailable error={data.hires.error} what="URSSAF" />
+          )}
+        </Section>
+      )}
+
+      {data && (
+        <Section title={lastRate ? `Chômage ${quarterLabel(lastRate.date)}` : "Chômage"} figure={lastRate ? pct(lastRate.value, 1) : null}>
+          {rates && lastRate ? (
+            <>
+              <table className="emp-table">
+                <thead>
+                  <tr>
+                    <th />
+                    <th>{quarterLabel(lastRate.date)}</th>
+                    <th>Sur un an</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">{rates.department.name}</th>
+                    <td>{pct(lastRate.value, 1)}</td>
+                    <td className="muted">{signedPoints(lastRate, yearAgo(rates.department.points, lastRate.date)) ?? "–"}</td>
+                  </tr>
+                  {lastFrance && (
+                    <tr>
+                      <th scope="row">{rates.france.name}</th>
+                      <td>{pct(lastFrance.value, 1)}</td>
+                      <td className="muted">{signedPoints(lastFrance, yearAgo(rates.france.points, lastFrance.date)) ?? "–"}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              <p className="a-note">INSEE, taux de chômage localisés au sens du BIT, corrigés des variations saisonnières.</p>
+            </>
+          ) : (
+            <Unavailable error={data.rates.error} what="INSEE" />
+          )}
+          {census && (
+            <>
+              <table className="emp-table">
+                <thead>
+                  <tr>
+                    <th>Recensement</th>
+                    <th>{census.year}</th>
+                    {census.previousYear && <th>{census.previousYear}</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {census.rows.map((r) => (
+                    <tr key={r.scope}>
+                      <th scope="row" title={r.label}>{r.label}</th>
+                      <td>{pct(r.rate, 1)}</td>
+                      {census.previousYear && <td className="muted">{pct(r.previousRate, 1)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="a-note">Le recensement descend jusqu'à la commune mais date de {census.year}. Son taux, déclaré par les habitants de 15 à 64 ans, est plus élevé que celui du BIT : à comparer entre lignes, pas avec le tableau du dessus.</p>
+            </>
+          )}
+        </Section>
+      )}
+
+      {data && (
+        <Section title={lastZone ? `Salariés du privé ${quarterLabel(lastZone.date)}` : "Salariés du privé"} figure={lastZone ? fmt(lastZone.value) : null}>
+          {lastZone && data.zone && (
+            <p className="emp-lead">
+              Zone d'emploi de {data.zone.name} : {fmt(lastZone.value)} salariés{zoneChange ? `, ${zoneChange} sur un an` : ""}.
+            </p>
+          )}
+          {communeSalaried ? (
+            <>
+              <p className="emp-lead">
+                {data.commune.name} au 31/12/{communeSalaried.year} : {fmt(communeSalaried.total)} salariés
+                {communeSalaried.previous ? `, ${signedPct(communeSalaried.total / communeSalaried.previous - 1)} sur un an` : ""}.
+              </p>
+              <Bars items={communeSalaried.sectors.slice(0, 6)} />
+            </>
+          ) : (
+            <Unavailable error={data.communeSalaried.error} what="URSSAF" />
+          )}
+          <p className="a-note">URSSAF, secteur privé du régime général. Zone d'emploi en fin de trimestre, corrigée des variations saisonnières, intérim compris. Commune en fin d'année.</p>
         </Section>
       )}
 
@@ -100,17 +212,7 @@ export function EmploymentPanel({ center, companies, loading, partial, onSelect 
             <p className="emp-lead">
               {fmt(summary.employers)} établissements employeurs sur {fmt(summary.total)}. Taille connue pour {fmt(summary.known)} d'entre eux ({pct(summary.total ? summary.known / summary.total : null)}).
             </p>
-            {summary.known > 0 && (
-              <ul className="emp-bars">
-                {SIZE_CLASSES.map((k) => (
-                  <li key={k}>
-                    <span>{k}</span>
-                    <Bar share={summary.classes[k] / maxClass} />
-                    <b>{fmt(summary.classes[k])}</b>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {summary.known > 0 && <Bars items={SIZE_CLASSES.map((k) => ({ label: k, count: summary.classes[k] }))} />}
             {summary.largest.length > 0 && (
               <ul className="emp-list">
                 {summary.largest.map((c) => (
@@ -126,64 +228,10 @@ export function EmploymentPanel({ center, companies, loading, partial, onSelect 
                 ))}
               </ul>
             )}
-            <p className="a-note">Répertoire SIRENE, tranches d'effectif par établissement.{partial ? " La zone n'est pas entièrement chargée." : ""}</p>
+            <p className="a-note">Répertoire SIRENE, mis à jour chaque jour, tranches d'effectif par établissement.{partial ? " La zone n'est pas entièrement chargée." : ""}</p>
           </>
         )}
       </Section>
-
-      {data && (
-        <Section title={`Emploi salarié privé${salaried ? ` ${salaried.year}` : ""}`} figure={salaried ? fmt(salaried.total) : null}>
-          {salaried ? (
-            <>
-              <p className="emp-lead">
-                {commune} : {fmt(salaried.total)} salariés{change(salaried.total, salaried.previous) ? `, ${change(salaried.total, salaried.previous)}` : ""}.
-              </p>
-              <ul className="emp-bars">
-                {salaried.sectors.slice(0, 6).map((s) => (
-                  <li key={s.label}>
-                    <span title={s.label}>{s.label}</span>
-                    <Bar share={s.count / salaried.sectors[0].count} />
-                    <b>{fmt(s.count)}</b>
-                  </li>
-                ))}
-              </ul>
-              <p className="a-note">URSSAF, salariés du secteur privé de la commune au centre de la zone.</p>
-            </>
-          ) : (
-            <p className="a-note">{data.salaried.error ? "URSSAF indisponible." : `Pas de données URSSAF pour ${commune}.`}</p>
-          )}
-        </Section>
-      )}
-
-      {data && (
-        <Section title={`Chômage${unemployment ? ` ${unemployment.year}` : ""}`} figure={unemployment ? pct(unemployment.rows[0]?.rate, 1) : null}>
-          {unemployment ? (
-            <>
-              <table className="emp-table">
-                <thead>
-                  <tr>
-                    <th />
-                    <th>{unemployment.year}</th>
-                    {unemployment.previousYear && <th>{unemployment.previousYear}</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {unemployment.rows.map((r) => (
-                    <tr key={r.scope}>
-                      <th scope="row" title={r.label}>{r.label}</th>
-                      <td>{pct(r.rate, 1)}</td>
-                      {unemployment.previousYear && <td className="muted">{pct(r.previousRate, 1)}</td>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="a-note">Recensement de l'INSEE, 15 à 64 ans. Ce taux est généralement plus élevé que le taux trimestriel au sens du BIT.</p>
-            </>
-          ) : (
-            <p className="a-note">{data.unemployment.error ? "INSEE indisponible." : "Pas de données de recensement."}</p>
-          )}
-        </Section>
-      )}
     </div>
   );
 }

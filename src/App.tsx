@@ -333,7 +333,7 @@ export default function App() {
                 unitLabel={mode === "hex" ? `Hexagones de ${choropleth.hexSize} m` : "IRIS"}
               />
             )}
-            {zone && <Timeline companies={view.filtered} year={filters.year} onYear={filters.setYear} />}
+            {zone && <Timeline companies={view.filtered} center={zone ? zoneQuery(zone).center : null} year={filters.year} onYear={filters.setYear} />}
             <LoadToast
               visible={!!zone && (!load.loading || load.loadingAll) && !toastDismissed && (load.hasMore || load.apiLimited)}
               tiled={load.tiled}

@@ -27,7 +27,7 @@ Tout est calculé côté client et couvert par des tests dans `src/lib` :
 - agrégation par IRIS ;
 - pôles d'activité avec DBSCAN sur un index en grille ;
 - indice du plus proche voisin de Clark et Evans, avec son test z ;
-- frise des créations et fermetures depuis 1980.
+- frise depuis 2000 : créations et fermetures, salariés, embauches et chômage sur le même axe.
 
 Les mailles coupées par le bord de la zone m'ont demandé un traitement à part. Sans correction, leur densité est sous-estimée. J'estime donc la part de leur surface qui est dans la zone avec une grille de points, et je calcule la densité sur cette part seulement.
 
@@ -45,7 +45,7 @@ DBSCAN, le plus proche voisin et la grille de chaleur tournent dans un Web Worke
 - Un lien partageable : tout l'état tient dans le `#` de l'URL.
 - Un suivi des contacts (statut et note) gardé en `localStorage`, et les dernières annonces BODACC dans la fiche de chaque entreprise.
 - Une comparaison de trois zones côte à côte.
-- Un onglet Emploi : les métiers qui recrutent dans le département (enquête BMO), les employeurs de la zone, l'emploi salarié de la commune (URSSAF) et le chômage du recensement. Chaque chiffre affiche son échelle, pour ne jamais faire passer une donnée départementale pour celle d'un quartier.
+- Un onglet Emploi : les métiers qui recrutent dans le bassin (enquête BMO), les embauches et le chômage du dernier trimestre, les salariés de la zone d'emploi et les employeurs autour du point. Chaque chiffre affiche sa période et son échelle, pour ne jamais faire passer une donnée départementale pour celle d'un quartier.
 
 Les marqueurs sont dessinés sur un seul canvas, et la liste latérale est virtualisée. Plusieurs milliers de points restent fluides.
 

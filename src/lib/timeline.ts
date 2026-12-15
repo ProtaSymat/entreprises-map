@@ -1,11 +1,13 @@
 import type { Company } from "../types";
 
+const UNKNOWN_DATE_YEAR = 1900;
+
 export const yearOf = (date: string | null): number | null => {
   const y = date ? parseInt(date.slice(0, 4), 10) : NaN;
-  return Number.isNaN(y) ? null : y;
+  return Number.isNaN(y) || y <= UNKNOWN_DATE_YEAR ? null : y;
 };
 
-export const TIMELINE_START = 1980;
+export const TIMELINE_START = 2000;
 
 export function aliveAt(c: Company, year: number): boolean | null {
   const created = yearOf(c.createdAt);
