@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Basemap } from "../lib/urlState";
 import { DETAILS, DETAIL_KEYS, type DetailKey, type DetailsState } from "../lib/mapDetails";
 import { BASEMAPS } from "./BaseLayers";
+import { Drawer } from "./Drawer";
 
 interface LayersProps {
   basemap: Basemap;
@@ -10,6 +11,16 @@ interface LayersProps {
   onCadastre: (v: boolean) => void;
   details: DetailsState;
   onDetail: (k: DetailKey, v: boolean) => void;
+}
+
+export function LayersDrawer(p: LayersProps & { open: boolean; onClose: () => void }) {
+  return (
+    <Drawer open={p.open} onClose={p.onClose} title="Couches" subtitle={BASEMAPS[p.basemap].label} label="Fond de carte et couches">
+      <div className="drawer-body">
+        <LayersPanel {...p} />
+      </div>
+    </Drawer>
+  );
 }
 
 export function LayersPanel(p: LayersProps) {

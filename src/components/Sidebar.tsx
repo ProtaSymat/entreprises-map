@@ -7,10 +7,12 @@ import { CategoryBadge } from "./CategoryBadge";
 import { useContacts } from "../hooks/useContacts";
 import { STATUS_LABELS } from "../lib/contacts";
 
+export type SidebarTab = "companies" | "analysis";
+
 interface Props {
+  initialTab: SidebarTab;
   zonePanel: ReactNode;
   analysisPanel: ReactNode;
-  layersPanel: ReactNode;
   exchangePanel: ReactNode;
   contactsPanel: ReactNode;
   comparePanel: ReactNode;
@@ -27,7 +29,16 @@ interface Props {
   visible: Company[];
   onSelect: (c: Company) => void;
   status: string[];
+  hasZone: boolean;
 }
+
+const ShareIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3v12" />
+    <path d="m7 8 5-5 5 5" />
+    <path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" />
+  </svg>
+);
 
 const ROW_HEIGHT = 56;
 const OVERSCAN = 6;
@@ -75,13 +86,38 @@ function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Comp
   );
 }
 
-export function Sidebar(p: Props) {
-  const trackedCount = Object.keys(useContacts().book).length;
+function StatusLine({ lines }: { lines: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [first, ...rest] = lines;
   return (
-    <aside>
-      <div className="top">
-        <SearchBox onPlace={p.onPlace} onCompany={p.onCompany} onLocate={p.onLocate} />
-        {p.zonePanel}
+    <div className="status">
+      <div className="status-main">
+        <span aria-live="polite">{first}</span>
+        {rest.length > 0 && (
+          <button type="button" className="link" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            {open ? "Masquer" : "Détails"}
+          </button>
+        )}
+      </div>
+      {open && rest.length > 0 && (
+        <ul>
+          {rest.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Filters(p: Props) {
+  const active = [p.hideSoleTraders, p.hideClosed || p.timeFiltered, p.apiFilter].filter(Boolean).length;
+  return (
+    <details className="filters">
+      <summary>
+        Filtres <span className="filters-count">{active ? `${active} actif${active > 1 ? "s" : ""}` : "aucun"}</span>
+      </summary>
+      <div className="filters-body">
         <label className="small">
           <input type="checkbox" checked={p.hideSoleTraders} onChange={(e) => p.onHideSoleTraders(e.target.checked)} />
           Masquer les entrepreneurs individuels
@@ -95,39 +131,93 @@ export function Sidebar(p: Props) {
           Ne charger que les catégories cochées
         </label>
       </div>
+    </details>
+  );
+}
 
-      <details className="details" open>
-        <summary>Analyse spatiale</summary>
-        {p.analysisPanel}
-      </details>
-      <details className="details">
-        <summary>Fond de carte et couches</summary>
-        {p.layersPanel}
-      </details>
-      <details className="details">
-        <summary>Exporter, importer, partager</summary>
-        {p.exchangePanel}
-      </details>
-      <details className="details">
-        <summary>Comparer des zones</summary>
-        {p.comparePanel}
-      </details>
-      <details className="details">
-        <summary>Suivi des contacts{trackedCount ? ` (${trackedCount})` : ""}</summary>
-        {p.contactsPanel}
-      </details>
+export function Sidebar(p: Props) {
+  const tracked = Object.keys(useContacts().book).length;
+  const [tab, setTab] = useState<SidebarTab>(p.initialTab);
+  const [list, setList] = useState<"all" | "tracked">("all");
+  const [shareOpen, setShareOpen] = useState(false);
 
-      <ul className="status" aria-live="polite">
-        {p.status.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+  useEffect(() => {
+    if (!shareOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setShareOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shareOpen]);
 
-      <CompanyList items={p.visible} onSelect={p.onSelect} />
+  const tabButton = (key: SidebarTab, label: string, count?: number) => (
+    <button type="button" role="tab" id={`tab-${key}`} aria-selected={tab === key} aria-controls={`panel-${key}`} className={tab === key ? "on" : undefined} onClick={() => setTab(key)}>
+      {label}
+      {count !== undefined && <span className="tab-count">{count.toLocaleString("fr-FR")}</span>}
+    </button>
+  );
 
-      <div className="note">
-        Sources : API Recherche d'entreprises (SIRENE), API Géo, Géoplateforme IGN (isochrones, IRIS, WMTS), OpenStreetMap. Respecte le RGPD/CNIL pour tout démarchage.
+  return (
+    <aside>
+      <div className="top">
+        <SearchBox onPlace={p.onPlace} onCompany={p.onCompany} onLocate={p.onLocate} />
+        {p.zonePanel}
       </div>
+
+      <div className="tabs">
+        <div role="tablist" aria-label="Volet">
+          {tabButton("companies", "Entreprises", p.hasZone ? p.visible.length : undefined)}
+          {tabButton("analysis", "Analyse")}
+        </div>
+        <button type="button" className={"tabs-share" + (shareOpen ? " on" : "")} aria-expanded={shareOpen} aria-label="Exporter, importer, partager" title="Exporter, importer, partager" onClick={() => setShareOpen((o) => !o)}>
+          <ShareIcon />
+        </button>
+      </div>
+
+      {shareOpen && (
+        <section className="share" aria-label="Exporter, importer, partager">
+          <div className="share-head">
+            <b>Exporter, importer, partager</b>
+            <button type="button" className="link" onClick={() => setShareOpen(false)}>Fermer</button>
+          </div>
+          {p.exchangePanel}
+        </section>
+      )}
+
+      {tab === "companies" && (
+        <div className="tab-panel" role="tabpanel" id="panel-companies" aria-labelledby="tab-companies">
+          <div className="list-bar">
+            <Filters {...p} />
+            <div className="seg seg-small">
+              <button type="button" className={list === "all" ? "on" : undefined} onClick={() => setList("all")}>Toutes</button>
+              <button type="button" className={list === "tracked" ? "on" : undefined} onClick={() => setList("tracked")}>
+                Suivies{tracked ? ` (${tracked})` : ""}
+              </button>
+            </div>
+          </div>
+          {list === "all" ? (
+            <>
+              <StatusLine lines={p.status} />
+              <CompanyList items={p.visible} onSelect={p.onSelect} />
+            </>
+          ) : (
+            <div className="tab-scroll">{p.contactsPanel}</div>
+          )}
+        </div>
+      )}
+
+      {tab === "analysis" && (
+        <div className="tab-panel tab-scroll" role="tabpanel" id="panel-analysis" aria-labelledby="tab-analysis">
+          <div className="tab-section">{p.analysisPanel}</div>
+          <details className="details">
+            <summary>Comparer des zones</summary>
+            {p.comparePanel}
+          </details>
+        </div>
+      )}
+
+      <details className="note">
+        <summary>Sources et RGPD</summary>
+        API Recherche d'entreprises (SIRENE), API Géo, Géoplateforme IGN (isochrones, IRIS, WMTS), BODACC, OpenStreetMap. Pour du démarchage, respecte les règles de la CNIL.
+      </details>
     </aside>
   );
 }

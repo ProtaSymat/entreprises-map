@@ -43,6 +43,15 @@ Vol animé vers le lieu, repère pulsant avec le nom de la ville, cercle de rayo
 - **Catégories** (`CategoryDrawer.tsx`) : panneau glissant ouvert depuis la barre d'outils. Une ligne par catégorie (icône, nom, nombre), un clic affiche ou masque la catégorie, avec « Tout afficher » et « Tout masquer ». Échap le referme.
 - La taille des marqueurs s'adapte au zoom ; en mode dense (> 400 points) les animations sont désactivées.
 
+## Organisation du volet
+
+Le volet de gauche garde en haut ce qui sert à tout : la recherche et la zone d'étude. En dessous, deux onglets, un seul visible à la fois :
+
+- **Entreprises** : une ligne « Filtres » repliable, le choix entre toutes les entreprises et celles qu'on suit, une ligne de statut (le détail se déplie), puis la liste.
+- **Analyse** : l'analyse spatiale, avec la comparaison de zones repliée en dessous.
+
+Ce qui sert rarement sort du volet : le fond de carte est un tiroir ouvert depuis la barre d'outils de la carte, et l'export, l'import et le partage sont derrière l'icône à droite des onglets.
+
 ## Outils de la carte
 
 Barre verticale en haut à gauche (`MapTools.tsx`), avec raccourcis clavier :
@@ -51,7 +60,7 @@ Barre verticale en haut à gauche (`MapTools.tsx`), avec raccourcis clavier :
 - **Mesurer une distance** (D) : clics successifs, double-clic ou Entrée pour terminer, Retour arrière retire le dernier point, Échap efface. Distances géodésiques.
 - **Mesurer une surface** (S) : surface sphérique et périmètre, en m², ha ou km².
 - **Coordonnées** (C) : au survol, latitude et longitude près du curseur ; au clic, commune, code INSEE, code postal, WGS84 et Lambert-93, avec copie des coordonnées et « Étudier autour ».
-- **Catégories**, **Recentrer sur la zone**, **Plein écran**. Une échelle métrique est affichée en bas à gauche.
+- **Catégories**, **Couches** (fond de carte, cadastre, détails du plan), **Recentrer sur la zone**, **Plein écran**. Une échelle métrique est affichée en bas à gauche.
 
 ## Performance
 
@@ -137,7 +146,7 @@ La frise en bas de la carte montre les créations (au-dessus de l'axe) et les fe
 
 ## Suivi des contacts
 
-Dans la fiche d'une entreprise, un statut (à contacter, contacté, rendez-vous, client, pas intéressé) et une note. Tout reste dans le `localStorage` du navigateur, synchronisé entre onglets. Le panneau « Suivi des contacts » liste les entreprises suivies, filtrables par statut, et les exporte en CSV. Une pastille rappelle le statut dans la liste latérale.
+Dans la fiche d'une entreprise, un statut (à contacter, contacté, rendez-vous, client, pas intéressé) et une note. Tout reste dans le `localStorage` du navigateur, synchronisé entre onglets. Dans l'onglet Entreprises, la vue « Suivies » liste les entreprises suivies, filtrables par statut, et les exporte en CSV. Une pastille rappelle le statut dans la liste latérale.
 
 La fiche affiche aussi les cinq dernières annonces BODACC de l'entreprise et signale une procédure collective. Rien n'est demandé pour un entrepreneur individuel.
 

@@ -378,3 +378,32 @@ select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; ba
 .compare-table tbody tr + tr > * { border-top: 1px solid var(--line); }
 .compare-table td.best { font-weight: 700; }
 .compare-x { position: absolute; top: 2px; right: 2px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 13px; line-height: 1; }
+.tabs { display: flex; align-items: center; gap: 8px; padding: 4px 8px 0 12px; border-bottom: 1px solid var(--line); }
+.tabs [role=tablist] { display: flex; flex: 1; gap: 4px; }
+.tabs [role=tab] { display: inline-flex; align-items: center; gap: 6px; margin-bottom: -1px; padding: 9px 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; }
+.tabs [role=tab].on { color: var(--fg); border-bottom-color: #2563eb; }
+.tab-count { padding: 0 6px; border-radius: 999px; background: var(--line); color: var(--muted-strong); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tabs-share { display: inline-grid; place-items: center; padding: 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); }
+.tabs-share:hover, .tabs-share.on { background: var(--line); color: var(--fg); }
+.share { display: grid; gap: 8px; padding: 10px 12px 12px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.share-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+button.link { padding: 0; border: 0; background: none; color: #2563eb; font-size: 12px; }
+.tab-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.tab-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.tab-scroll > .contacts { padding: 10px 12px; }
+.tab-scroll .contact-list { max-height: none; }
+.tab-section { padding: 10px 12px 12px; border-bottom: 1px solid var(--line); }
+.list-bar { position: relative; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.filters { min-width: 0; }
+.filters summary { cursor: pointer; padding: 3px 0; font-size: 13px; }
+.filters-count { margin-left: 4px; color: var(--muted); font-size: 12px; }
+.filters-body { display: grid; gap: 6px; padding-top: 10px; }
+.seg-small { position: absolute; top: 6px; right: 12px; }
+.seg-small button { padding: 3px 9px; font-size: 12px; }
+.status-main { display: flex; justify-content: space-between; gap: 8px; }
+.status ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 1px; }
+aside > .note { margin-top: auto; border-top: 1px solid var(--line); }
+.note summary { cursor: pointer; }
+.drawer-body { padding: 0 16px 14px; overflow-y: auto; }
+.drawer-body label.small, .drawer-body .sub-details summary { color: #475569; }
+.tab-scroll > .a-note { margin: 0; padding: 12px; }

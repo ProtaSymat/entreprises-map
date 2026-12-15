@@ -24,7 +24,7 @@ import { MeasureLayer } from "./components/MeasureLayer";
 import { InspectLayer } from "./components/InspectLayer";
 import { ZonePanel } from "./components/ZonePanel";
 import { AnalysisPanel } from "./components/AnalysisPanel";
-import { ExchangePanel, LayersPanel } from "./components/DataPanel";
+import { ExchangePanel, LayersDrawer } from "./components/DataPanel";
 import { HeatLayer } from "./components/HeatLayer";
 import { ChoroplethLayer } from "./components/ChoroplethLayer";
 import { PoleLayer } from "./components/PoleLayer";
@@ -50,7 +50,8 @@ export default function App() {
   const [toastDismissed, setToastDismissed] = useState(false);
   const [focus, setFocus] = useState<{ bounds: MapBounds; key: number } | null>(null);
   const [tool, setTool] = useState<MapTool>("pan");
-  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [drawer, setDrawer] = useState<"categories" | "layers" | null>(null);
+  const toggleDrawer = (d: "categories" | "layers") => setDrawer((cur) => (cur === d ? null : d));
   const [settings, setSettings] = useState<AnalysisSettings>({
     mode: initial.analysis,
     metric: initial.metric,
@@ -173,6 +174,8 @@ export default function App() {
   return (
     <div className="app">
       <Sidebar
+        initialTab={initial.analysis === "points" ? "companies" : "analysis"}
+        hasZone={!!zone}
         zonePanel={
           <ZonePanel
             mode={study.mode}
@@ -214,16 +217,6 @@ export default function App() {
             poles={analysis.poles}
             onPole={(p) => focusGeometry(p.hull)}
             dataNote={note}
-          />
-        }
-        layersPanel={
-          <LayersPanel
-            basemap={basemap}
-            onBasemap={setBasemap}
-            cadastre={cadastre}
-            onCadastre={setCadastre}
-            details={details}
-            onDetail={(k: DetailKey, v: boolean) => setDetails((prev) => ({ ...prev, [k]: v }))}
           />
         }
         exchangePanel={
@@ -283,19 +276,31 @@ export default function App() {
             <MapTools
               tool={tool}
               onTool={changeTool}
-              categoriesOpen={categoriesOpen}
-              onCategories={() => setCategoriesOpen((o) => !o)}
+              categoriesOpen={drawer === "categories"}
+              onCategories={() => toggleDrawer("categories")}
+              layersOpen={drawer === "layers"}
+              onLayers={() => toggleDrawer("layers")}
               hiddenCategories={CATEGORY_KEYS.length - filters.active.size}
               onRecenter={zone ? () => focusGeometry(zoneGeometry(zone)) : null}
             />
             <CategoryDrawer
-              open={categoriesOpen}
-              onClose={() => setCategoriesOpen(false)}
+              open={drawer === "categories"}
+              onClose={() => setDrawer(null)}
               counts={view.counts}
               total={visible.length}
               active={filters.active}
               onToggle={filters.toggle}
               onAll={filters.setAll}
+            />
+            <LayersDrawer
+              open={drawer === "layers"}
+              onClose={() => setDrawer(null)}
+              basemap={basemap}
+              onBasemap={setBasemap}
+              cadastre={cadastre}
+              onCadastre={setCadastre}
+              details={details}
+              onDetail={(k: DetailKey, v: boolean) => setDetails((prev) => ({ ...prev, [k]: v }))}
             />
             {(tool === "distance" || tool === "area") && <MeasureLayer kind={tool} />}
             {tool === "inspect" && (

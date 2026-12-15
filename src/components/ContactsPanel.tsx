@@ -17,7 +17,7 @@ export function ContactsPanel({ onOpen }: { onOpen: (c: Company) => void }) {
   return (
     <div className="contacts">
       <div className="chips">
-        <button type="button" className={only === null ? "on" : undefined} onClick={() => setOnly(null)}>Toutes ({total})</button>
+        <button type="button" className={only === null ? "on" : undefined} onClick={() => setOnly(null)}>Tous statuts ({total})</button>
         {CONTACT_STATUSES.filter((s) => counts[s]).map((s) => (
           <button key={s} type="button" className={only === s ? "on" : undefined} onClick={() => setOnly(only === s ? null : s)}>
             {STATUS_LABELS[s]} ({counts[s]})
