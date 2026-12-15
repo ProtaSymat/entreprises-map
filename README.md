@@ -1,47 +1,72 @@
-# Entreprises autour de moi
+# entreprises-map
 
-Carte des établissements SIRENE autour d'une adresse, avec les outils d'un SIG : zones d'étude, carte de chaleur, maillage, pôles d'activité, frise des créations et export Lambert-93. Tout tourne dans le navigateur, sans serveur ni clé d'API.
+Une carte des entreprises autour d'un point, construite sur la base SIRENE. Au départ je voulais juste repérer les boîtes à démarcher près de chez moi. C'est devenu un petit SIG qui tourne dans le navigateur : zones d'étude, maillage, pôles d'activité, frise des créations, export en Lambert-93.
 
-**Démo : [protasymat.github.io/entreprises-map](https://protasymat.github.io/entreprises-map/)**
+Il n'y a ni serveur ni clé d'API. Tout passe par des API publiques : Recherche d'entreprises, API Géo, Géoplateforme IGN, BODACC et Overpass pour les téléphones et horaires quand OpenStreetMap les connaît.
 
-![Maillage hexagonal des 8 244 établissements actifs dans 500 m autour de Lyon 1er](docs/hexagones.webp)
+Démo : https://protasymat.github.io/entreprises-map/
 
-## Ce qu'on peut faire
+![Hexagones de 100 m sur les 8 244 établissements actifs dans un rayon de 500 m autour de Lyon 1er](docs/hexagones.webp)
 
-- Chercher une ville, une adresse, un nom d'entreprise ou un SIRET, ou faire un clic droit sur la carte.
-- Étudier un cercle, un temps de trajet (isochrone IGN), une commune, un IRIS, un polygone dessiné ou un GeoJSON importé.
-- Lire la zone : carte de chaleur, hexagones ou IRIS (effectif, densité, quotient de localisation), pôles DBSCAN, indice de Clark et Evans.
-- Remonter le temps : la frise montre créations et fermetures depuis 1980, et la carte peut afficher les établissements actifs à une date.
-- Comparer jusqu'à trois zones côte à côte.
-- Suivre des entreprises (statut, note), voir leurs annonces BODACC, exporter en CSV ou GeoJSON.
+## Le vrai problème : l'API ne renvoie pas les plus proches
 
-![Pôles d'activité détectés par DBSCAN](docs/poles.webp)
+`/near_point` renvoie 25 résultats par page, accepte 7 requêtes par seconde et s'arrête à 10 000 résultats. Le piège, c'est que ces 10 000 ne sont pas les plus proches du centre : ils sont pris un peu partout dans le cercle. En centre-ville, une recherche à 500 m dépasse le plafond, et on obtient une carte trouée sans aucun moyen de le voir.
 
-## Trois problèmes intéressants
+J'ai donc découpé la zone en tuiles Web Mercator. Une tuile qui atteint le plafond est redécoupée, et les tuiles sont chargées en entier, du centre vers l'extérieur. Ce qui est affiché est donc exhaustif, et les secteurs pas encore chargés sont grisés. Toutes les requêtes passent par un cadenceur réglé à 6,25 par seconde (une 429 met tout en pause 1,5 s), et chaque page est gardée 24 h dans IndexedDB.
 
-**L'API plafonne à 10 000 résultats et ne trie pas par distance.** Au-delà, les 10 000 résultats renvoyés sont éparpillés dans tout le cercle. La zone est donc découpée en tuiles Web Mercator, redécoupées tant qu'elles atteignent le plafond, puis chargées en entier du centre vers l'extérieur : ce qui est affiché est complet, le reste est grisé. Un cadenceur tient la limite de 7 requêtes/s, et chaque page reçue est gardée 24 h dans IndexedDB. Dans 500 m autour de Lyon 1er (185 secteurs), le premier chargement complet prend une dizaine de minutes, le suivant quelques secondes.
+Sur Lyon 1er dans un rayon de 500 m, ça donne 185 secteurs : une dizaine de minutes au premier passage, quelques secondes ensuite.
 
-**De la géomatique dans le navigateur.** La projection Lambert-93 est vérifiée au centimètre contre PROJ, les hexagones sont calculés dans une projection locale à surfaces égales, et la densité des unités coupées par la zone est corrigée de leur surface intérieure. Les calculs lourds (DBSCAN, plus proche voisin, densité par noyau) tournent dans un Web Worker. Sur 50 000 points, les pôles prennent 92 ms au lieu de 430 ms avant optimisation.
+Le code est dans `src/lib/tiles.ts`, `src/lib/loadPlan.ts`, `src/lib/paging.ts` et `src/hooks/useCompanies.ts`.
 
-**Des milliers de marqueurs sans ralentir.** Les marqueurs sont dessinés sur un seul canvas à partir de pastilles préparées une fois par catégorie, la liste latérale est virtualisée, et MapLibre (1 Mo) est chargé après l'interface.
+## Les analyses
 
-## Lancer
+Tout est calculé côté client et couvert par des tests dans `src/lib` :
+
+- carte de chaleur par noyau quartique, avec un rayon en mètres pour qu'elle ne change pas avec le zoom ;
+- hexagones calculés dans une projection équirectangulaire locale (moins de 1 % d'erreur à 50 km), avec trois indicateurs : effectif, densité et quotient de localisation ;
+- agrégation par IRIS ;
+- pôles d'activité avec DBSCAN sur un index en grille ;
+- indice du plus proche voisin de Clark et Evans, avec son test z ;
+- frise des créations et fermetures depuis 1980.
+
+Les mailles coupées par le bord de la zone m'ont demandé un traitement à part. Sans correction, leur densité est sous-estimée. J'estime donc la part de leur surface qui est dans la zone avec une grille de points, et je calcule la densité sur cette part seulement.
+
+La conversion en Lambert-93 pour l'export est écrite à la main, sans proj4, et vérifiée au centimètre contre PROJ.
+
+DBSCAN, le plus proche voisin et la grille de chaleur tournent dans un Web Worker, parce que la frise les relance à chaque année. Sur 50 000 points, les pôles se calculent en 90 ms. Il en fallait 430 avant que je passe l'index spatial en clés numériques et que je supprime les doublons dans la file d'expansion.
+
+![Pôles d'activité détectés par DBSCAN, ε = 80 m](docs/poles.webp)
+
+## Le reste
+
+- Une seule barre de recherche pour une ville, une adresse, un nom ou un SIREN/SIRET. Un clic droit sur la carte marche aussi.
+- Plusieurs zones possibles : cercle, isochrone IGN en voiture ou à pied, commune, IRIS, polygone dessiné ou GeoJSON importé (reprojeté s'il est en Lambert-93).
+- Export en GeoJSON ou en CSV prêt pour Excel (séparateur `;` et BOM).
+- Un lien partageable : tout l'état tient dans le `#` de l'URL.
+- Un suivi des contacts (statut et note) gardé en `localStorage`, et les dernières annonces BODACC dans la fiche de chaque entreprise.
+- Une comparaison de trois zones côte à côte.
+
+Les marqueurs sont dessinés sur un seul canvas, et la liste latérale est virtualisée. Plusieurs milliers de points restent fluides.
+
+## Lancer le projet
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm test           # 134 tests (géométrie, projections, tuilage, analyses, cache)
+npm run dev
+npm test
+npm run lint
 npm run build
 ```
 
-Stack : React 18, TypeScript, Vite, Leaflet et MapLibre, Vitest.
+Le projet utilise Vite, React 18 et TypeScript. Leaflet gère la carte, MapLibre le fond vectoriel, et les tests passent par Vitest.
 
-## Limites
+## Ce qui coince encore
 
-- Une ville entière reste trop longue à charger par l'API. Le fichier SIRENE géolocalisé de l'INSEE, prétraité, serait la vraie solution.
-- L'API ne donne pas la précision du géocodage : les adresses de domiciliation forment des empilements, regroupés sur un seul marqueur.
-- La normalisation par habitant n'existe que pour les communes.
+- Charger une ville entière par l'API reste trop long. La bonne approche serait de partir du stock SIRENE géolocalisé de l'INSEE, de le découper en PMTiles et de le servir en statique. C'est la prochaine étape.
+- Deux moteurs de carte cohabitent, Leaflet et MapLibre, reliés par un pont. Ça marche, mais c'est lourd, et je veux tout passer sur MapLibre.
+- L'API ne donne pas la précision du géocodage. Les adresses de domiciliation forment donc des piles de points, que je regroupe sous un seul marqueur.
+- La population n'est connue qu'à l'échelle de la commune, donc pas de ratio par habitant en dessous.
 
-Le fonctionnement détaillé (sources, chargement, analyses, échanges SIG) est décrit dans [docs/fonctionnement.md](docs/fonctionnement.md).
+Les entrepreneurs individuels sont masqués par défaut. Si vous vous en servez pour prospecter, les règles de la CNIL s'appliquent.
 
-Données : API Recherche d'entreprises (SIRENE), API Géo, Géoplateforme IGN, BODACC, OpenStreetMap. Les entrepreneurs individuels sont masqués par défaut ; pour du démarchage, respecte les règles CNIL.
+Le détail du fonctionnement est dans [docs/fonctionnement.md](docs/fonctionnement.md).
