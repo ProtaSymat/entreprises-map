@@ -367,3 +367,14 @@ select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; ba
 .contact-txt b, .contact-txt span, .contact-txt em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contact-txt span { color: var(--muted); }
 .contact-txt em { color: var(--muted-strong); }
+.compare { display: grid; gap: 8px; padding-top: 8px; }
+.compare-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.compare-table { width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.compare-table th, .compare-table td { padding: 4px 6px; text-align: right; white-space: nowrap; }
+.compare-table thead th { position: relative; max-width: 92px; padding-right: 16px; vertical-align: bottom; font-weight: 600; color: var(--fg); border-bottom: 1px solid var(--line); }
+.compare-table thead th span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.compare-table thead th em { display: block; color: #b45309; font-size: 10px; font-style: normal; font-weight: 600; }
+.compare-table tbody th { text-align: left; font-weight: 400; color: var(--muted-strong); max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.compare-table tbody tr + tr > * { border-top: 1px solid var(--line); }
+.compare-table td.best { font-weight: 700; }
+.compare-x { position: absolute; top: 2px; right: 2px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 13px; line-height: 1; }

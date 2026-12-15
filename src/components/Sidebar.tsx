@@ -13,6 +13,7 @@ interface Props {
   layersPanel: ReactNode;
   exchangePanel: ReactNode;
   contactsPanel: ReactNode;
+  comparePanel: ReactNode;
   timeFiltered: boolean;
   onLocate: () => void;
   onPlace: (p: Place) => void;
@@ -106,6 +107,10 @@ export function Sidebar(p: Props) {
       <details className="details">
         <summary>Exporter, importer, partager</summary>
         {p.exchangePanel}
+      </details>
+      <details className="details">
+        <summary>Comparer des zones</summary>
+        {p.comparePanel}
       </details>
       <details className="details">
         <summary>Suivi des contacts{trackedCount ? ` (${trackedCount})` : ""}</summary>

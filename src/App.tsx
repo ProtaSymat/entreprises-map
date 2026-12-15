@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Company, LatLng } from "./types";
 import type { Place } from "./api/places";
 import { CATEGORY_KEYS } from "./lib/categories";
@@ -31,6 +31,8 @@ import { PoleLayer } from "./components/PoleLayer";
 import { AnalysisLegend } from "./components/AnalysisLegend";
 import { Timeline } from "./components/Timeline";
 import { ContactsPanel } from "./components/ContactsPanel";
+import { ComparePanel } from "./components/ComparePanel";
+import { zoneProfile } from "./lib/compare";
 
 const initial = decodeShare(window.location.hash);
 const IDLE_MESSAGE = "Cherche une ville, une adresse ou une entreprise, ou fais un clic droit sur la carte.";
@@ -67,6 +69,15 @@ export default function App() {
   const analysis = useAnalysis(visible, zone, settings, load.loading);
 
   useEffect(() => setToastDismissed(false), [zone]);
+
+  const complete = load.tiled ? load.coverage >= 1 : !load.hasMore;
+  const profile = useMemo(
+    () =>
+      zone && !load.loading && !load.error
+        ? zoneProfile(visible, { label: zone.label, areaKm2: analysis.areaKm2, population: zone.kind === "area" ? zone.population : null, complete })
+        : null,
+    [zone, visible, analysis.areaKm2, complete, load.loading, load.error],
+  );
 
   useEffect(() => {
     if (!selected) return;
@@ -230,6 +241,7 @@ export default function App() {
           />
         }
         contactsPanel={<ContactsPanel onOpen={goToCompany} />}
+        comparePanel={<ComparePanel current={profile} />}
         timeFiltered={filters.year !== null}
         onLocate={locate}
         onPlace={(p: Place) => goTo(p.position, p.label)}
