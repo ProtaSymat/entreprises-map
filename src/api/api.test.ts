@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchCompaniesPage, normalizeCompanies, withinRadius } from "./entreprises";
 import { namesMatch, normalizeName } from "./overpass";
 import { distanceKm } from "../lib/geo";
-import { planBatches } from "../lib/paging";
+import { createPacer, pool } from "../lib/paging";
 
 const SIEGE_PARIS = { siret: "35600000000048", latitude: "48.86", longitude: "2.35", adresse: "SIEGE PARIS", libelle_commune: "PARIS" };
 
@@ -107,13 +107,11 @@ describe("fetchCompaniesPage", () => {
       total_results: 2300,
       total_pages: 92,
       results: [
-        // établissement local : gardé
         { siren: "1", siege: SIEGE_PARIS, matching_etablissements: [{ siret: "a", latitude: "48.768", longitude: "1.085" }] },
-        // seul le siège (Paris) est connu : hors du rayon, donc écarté et compté
         { siren: "2", siege: SIEGE_PARIS },
       ],
     });
-    const page = await fetchCompaniesPage(center, 3.9, 1);
+    const page = await fetchCompaniesPage({ center, radiusKm: 3.9 }, 1);
     expect(page.totalResults).toBe(2300);
     expect(page.totalPages).toBe(92);
     expect(page.companies.map((c) => c.id)).toEqual(["a"]);
@@ -123,11 +121,19 @@ describe("fetchCompaniesPage", () => {
   it("transmet le signal d'annulation et les paramètres de zone", async () => {
     const fn = stubApi({ results: [] });
     const ctrl = new AbortController();
-    await fetchCompaniesPage(center, 2, 7, ctrl.signal);
+    await fetchCompaniesPage({ center, radiusKm: 2 }, 7, { signal: ctrl.signal });
     const [url, init] = fn.mock.calls[0];
     expect(String(url)).toContain("page=7");
     expect(String(url)).toContain("radius=2");
+    expect(String(url)).toContain("limite_matching_etablissements=100");
+    expect(String(url)).not.toContain("section_activite_principale");
     expect((init as RequestInit).signal).toBe(ctrl.signal);
+  });
+
+  it("demande seulement les sections NAF voulues", async () => {
+    const fn = stubApi({ results: [] });
+    await fetchCompaniesPage({ center, radiusKm: 2 }, 1, { sections: ["G", "I"] });
+    expect(String(fn.mock.calls[0][0])).toContain("section_activite_principale=G%2CI");
   });
 
   it("dédoublonne les établissements d'une même page", async () => {
@@ -135,25 +141,83 @@ describe("fetchCompaniesPage", () => {
       { siren: "1", siege: SIEGE_PARIS, matching_etablissements: [{ siret: "a", latitude: 48.77, longitude: 1.09 }] },
       { siren: "1", siege: SIEGE_PARIS, matching_etablissements: [{ siret: "a", latitude: 48.77, longitude: 1.09 }] },
     ] });
-    expect((await fetchCompaniesPage(center, 3, 1)).companies).toHaveLength(1);
+    expect((await fetchCompaniesPage({ center, radiusKm: 3 }, 1)).companies).toHaveLength(1);
+  });
+
+  it("filtre par la zone d'étude quand elle n'est pas un cercle", async () => {
+    stubApi({ results: [
+      { siren: "1", siege: SIEGE_PARIS, matching_etablissements: [{ siret: "a", latitude: 48.77, longitude: 1.09 }] },
+      { siren: "2", siege: SIEGE_PARIS, matching_etablissements: [{ siret: "b", latitude: 48.76, longitude: 1.07 }] },
+    ] });
+    const page = await fetchCompaniesPage({ center, radiusKm: 3, contains: (p) => p.lng > 1.08 }, 1);
+    expect(page.companies.map((c) => c.id)).toEqual(["a"]);
+    expect(page.dropped).toBe(1);
   });
 
   it("lève une erreur lisible si l'API répond mal", async () => {
     stubApi({}, 500);
-    await expect(fetchCompaniesPage(center, 3, 1)).rejects.toThrow("500");
+    await expect(fetchCompaniesPage({ center, radiusKm: 3 }, 1)).rejects.toThrow("500");
   });
 });
 
-describe("planBatches", () => {
-  it("découpe les pages en lots parallèles", () => {
-    expect(planBatches(0, 10, 4)).toEqual([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10]]);
+describe("cadenceur", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("espace les départs, quel que soit le nombre d'appelants", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const pace = createPacer(100);
+    const starts: number[] = [];
+    const all = Promise.all([0, 1, 2].map(() => pace().then(() => starts.push(Date.now()))));
+    await vi.advanceTimersByTimeAsync(500);
+    await all;
+    expect(starts).toEqual([0, 100, 200]);
   });
-  it("reprend après les pages déjà chargées", () => {
-    expect(planBatches(40, 44, 4)).toEqual([[41, 42, 43, 44]]);
+
+  it("libère aussitôt les demandes annulées", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const pace = createPacer(100);
+    const ctrl = new AbortController();
+    await pace();
+    const stale = [pace(ctrl.signal), pace(ctrl.signal), pace(ctrl.signal)];
+    ctrl.abort();
+    let at = -1;
+    const fresh = pace().then(() => (at = Date.now()));
+    await vi.advanceTimersByTimeAsync(300);
+    await Promise.all([...stale, fresh]);
+    expect(at).toBe(100);
   });
-  it("ne renvoie rien s'il n'y a plus de page à charger", () => {
-    expect(planBatches(5, 5, 4)).toEqual([]);
-    expect(planBatches(8, 5, 4)).toEqual([]);
+
+  it("suspend tous les départs après une réponse 429", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const pace = createPacer(100);
+    await pace();
+    pace.hold(1500);
+    let at = -1;
+    const next = pace().then(() => (at = Date.now()));
+    await vi.advanceTimersByTimeAsync(2000);
+    await next;
+    expect(at).toBe(1500);
+  });
+});
+
+describe("pool", () => {
+  it("limite le nombre de tâches simultanées et les traite toutes", async () => {
+    let running = 0;
+    let peak = 0;
+    const seen: number[] = [];
+    await pool([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+      peak = Math.max(peak, ++running);
+      await new Promise((r) => setTimeout(r, 1));
+      seen.push(n);
+      running--;
+    });
+    expect(peak).toBe(3);
+    expect(seen.sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+  it("s'arrête à la demande", async () => {
+    const seen: number[] = [];
+    await pool([1, 2, 3, 4], 1, async (n) => void seen.push(n), () => seen.length >= 2);
+    expect(seen).toEqual([1, 2]);
   });
 });
 
@@ -193,5 +257,44 @@ describe("searchCompanies", () => {
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toContain("etat_administratif=A");
     expect(hits.map((c) => c.name)).toEqual(["BOULANGERIE A"]);
     expect(unlocated).toBe(1);
+  });
+});
+
+describe("entreprises fermées", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const raw = {
+    siren: "111111111", nom_complet: "ANCIENNE BOULANGERIE", section_activite_principale: "C", etat_administratif: "C",
+    siege: { siret: "11111111100011", latitude: "44.2", longitude: "0.3", adresse: "X", libelle_commune: "LAVARDAC", etat_administratif: "F" },
+  };
+  const stub = () => {
+    const f = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ results: [raw], total_results: 1, total_pages: 1 }) }));
+    vi.stubGlobal("fetch", f);
+    return f;
+  };
+  const center = { lat: 44.2, lng: 0.3 };
+
+  it("garde les dates de création et de fermeture (établissement d'abord, sinon entreprise)", () => {
+    const [c] = normalizeCompanies({ ...raw, date_creation: "1990-01-01", date_fermeture: "2019-12-31", siege: { ...raw.siege, date_creation: "1995-03-01" } });
+    expect(c.createdAt).toBe("1995-03-01");
+    expect(c.closedAt).toBe("2019-12-31");
+    const [open] = normalizeCompanies({ ...raw, etat_administratif: "A", date_fermeture: "2019-12-31", siege: { ...raw.siege, etat_administratif: "A" } });
+    expect(open.closedAt).toBeNull();
+  });
+
+  it("marque comme fermée une entreprise cessée ou un établissement fermé", () => {
+    expect(normalizeCompanies(raw)[0].isClosed).toBe(true);
+    expect(normalizeCompanies({ ...raw, etat_administratif: "A", siege: { ...raw.siege, etat_administratif: "A" } })[0].isClosed).toBe(false);
+  });
+  it("par défaut écarte les fermées (l'API ignore le filtre d'état sur la recherche par rayon)", async () => {
+    const f = stub();
+    const page = await fetchCompaniesPage({ center, radiusKm: 1 }, 1);
+    expect(String((f.mock.calls[0] as unknown[])[0])).not.toContain("etat_administratif");
+    expect(page.companies).toHaveLength(0);
+  });
+  it("avec includeClosed, garde les fermées (marquées)", async () => {
+    stub();
+    const page = await fetchCompaniesPage({ center, radiusKm: 1 }, 1, { includeClosed: true });
+    expect(page.companies).toHaveLength(1);
+    expect(page.companies[0].isClosed).toBe(true);
   });
 });

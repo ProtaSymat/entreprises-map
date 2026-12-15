@@ -1,128 +1,210 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { Company, LatLng } from "../types";
-import { fetchCompaniesPage, PER_PAGE, type Page } from "../api/entreprises";
-import { planBatches } from "../lib/paging";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Company } from "../types";
+import { fetchCompaniesPage, PER_PAGE, REQUESTS_PER_SECOND, type Page } from "../api/entreprises";
+import { pool } from "../lib/paging";
+import { isComplete, planLoad, shouldSplit, splitCell, summarizePlan, type Cell, type Circle, type Plan } from "../lib/loadPlan";
+import { circlePolygon } from "../lib/geometry";
+import { zoneGeometry, zoneKey, zoneQuery, type Zone } from "../lib/zone";
 
-/** Pages chargées à chaque lot : 40 × 25 = 1 000 entreprises. Tout ce qui tient dans un lot est chargé d'un coup. */
 export const PAGES_PER_LOAD = 40;
 export const COMPANIES_PER_LOAD = PAGES_PER_LOAD * PER_PAGE;
-/** L'API ne renvoie que les 10 000 premiers résultats d'une recherche (400 pages de 25). */
-export const API_MAX_PAGES = 400;
 
-const CONCURRENCY = 4; // pages demandées en parallèle
-const BATCH_GAP_MS = 650; // ≈ 6 requêtes/s : sous la limite de l'API (7/s)
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const WORKERS = 6;
+const FLUSH_MS = 700;
 
-export function useCompanies(center: LatLng | null, radiusKm: number) {
+export type LoadPhase = "plan" | "load" | null;
+
+export function useCompanies(zone: Zone | null, sections: string[] | null = null) {
+  const key = zoneKey(zone) + "|" + (sections?.join(",") ?? "");
+  const query = useMemo(() => (zone ? { ...zoneQuery(zone), sections: sections ?? undefined } : null), [key]);
+  const searchArea = useMemo(() => (zone ? (zone.kind === "circle" ? circlePolygon(zone.center, query!.radiusKm) : zoneGeometry(zone)) : null), [key]);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<LoadPhase>(null);
+  const [loadingAll, setLoadingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [totalResults, setTotalResults] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [pagesLoaded, setPagesLoaded] = useState(0);
-  const [apiLimited, setApiLimited] = useState(false);
   const [dropped, setDropped] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [probes, setProbes] = useState(0);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [version, setVersion] = useState(0);
 
-  const pageRef = useRef(0);
-  const totalPagesRef = useRef(0);
-  const runRef = useRef(0); // invalide les chargements obsolètes
+  const runRef = useRef(0);
   const busyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const planRef = useRef<Plan | null>(null);
+  const seenRef = useRef(new Set<string>());
+  const bufferRef = useRef<Company[]>([]);
+  const droppedRef = useRef(0);
+  const flushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const flush = useCallback(() => {
+    if (flushTimer.current) clearTimeout(flushTimer.current);
+    flushTimer.current = null;
+    const added = bufferRef.current;
+    bufferRef.current = [];
+    if (added.length) setCompanies((prev) => prev.concat(added));
+    if (droppedRef.current) {
+      const d = droppedRef.current;
+      droppedRef.current = 0;
+      setDropped((x) => x + d);
+    }
+    setVersion((v) => v + 1);
+  }, []);
+
+  const absorb = useCallback(
+    (page: Page, countDropped: boolean) => {
+      for (const c of page.companies) {
+        if (seenRef.current.has(c.id)) continue;
+        seenRef.current.add(c.id);
+        bufferRef.current.push(c);
+      }
+      if (countDropped) droppedRef.current += page.dropped;
+      if (!flushTimer.current) flushTimer.current = setTimeout(flush, FLUSH_MS);
+    },
+    [flush],
+  );
+
+  const reset = useCallback(() => {
+    abortRef.current?.abort();
+    runRef.current += 1;
+    busyRef.current = false;
+    planRef.current = null;
+    seenRef.current = new Set();
+    bufferRef.current = [];
+    droppedRef.current = 0;
+    if (flushTimer.current) clearTimeout(flushTimer.current);
+    flushTimer.current = null;
+    setCompanies([]);
+    setPlan(null);
+    setDropped(0);
+    setProgress(0);
+    setProbes(0);
+    setError(null);
+    setPhase(null);
+    setLoadingAll(false);
+  }, []);
 
   const load = useCallback(
-    async (reset: boolean) => {
-      if (!center) return;
-      if (reset) {
-        abortRef.current?.abort();
-        runRef.current += 1;
-        pageRef.current = 0;
-        totalPagesRef.current = 0;
-        setCompanies([]);
-        setTotalResults(0);
-        setTotalPages(0);
-        setPagesLoaded(0);
-        setApiLimited(false);
-        setDropped(0);
-        setProgress(0);
-      } else if (busyRef.current) {
-        return;
-      }
+    async (budget: number) => {
+      if (!query || !searchArea || busyRef.current) return;
       const run = runRef.current;
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       busyRef.current = true;
-      setLoading(true);
       setError(null);
-
-      const absorb = (pages: Page[]) => {
-        setCompanies((prev) => {
-          const seen = new Set(prev.map((c) => c.id));
-          const added = pages.flatMap((p) => p.companies).filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
-          return prev.concat(added);
-        });
-        setDropped((d) => d + pages.reduce((sum, p) => sum + p.dropped, 0));
-      };
+      setLoadingAll(budget === Infinity);
+      const current = () => run === runRef.current && !ctrl.signal.aborted;
 
       try {
-        const startPage = pageRef.current; // pages déjà chargées avant ce lot
-        if (startPage === 0) {
-          // La 1re page donne le total : on sait alors combien de pages il reste à aller chercher.
-          const first = await fetchCompaniesPage(center, radiusKm, 1, ctrl.signal);
-          if (run !== runRef.current) return;
-          pageRef.current = 1;
-          totalPagesRef.current = Math.min(first.totalPages, API_MAX_PAGES);
-          setApiLimited(first.totalPages > API_MAX_PAGES);
-          setTotalResults(first.totalResults);
-          setTotalPages(totalPagesRef.current);
-          setPagesLoaded(1);
-          absorb([first]);
+        let probed = 0;
+        const probe = async (circle: Circle) => {
+          const page = await fetchCompaniesPage({ ...circle, contains: query.contains }, 1, { signal: ctrl.signal, includeClosed: true, sections: query.sections });
+          if (run !== runRef.current) throw new DOMException("obsolète", "AbortError");
+          absorb(page, circle === query);
+          setProbes(++probed);
+          return page;
+        };
+        let p = planRef.current;
+        if (!p) {
+          setPhase("plan");
+          p = await planLoad(searchArea, query, probe);
+          if (!current()) return;
+          planRef.current = p;
+          setPlan(p);
         }
-        const target = Math.min(totalPagesRef.current, startPage + PAGES_PER_LOAD);
-        const span = Math.max(1, target - startPage);
-        setProgress((pageRef.current - startPage) / span);
 
-        for (const nums of planBatches(pageRef.current, target, CONCURRENCY)) {
-          const pages = await Promise.all(nums.map((n) => fetchCompaniesPage(center, radiusKm, n, ctrl.signal)));
-          if (run !== runRef.current) return;
-          pageRef.current = nums[nums.length - 1];
-          setPagesLoaded(pageRef.current);
-          setProgress((pageRef.current - startPage) / span);
-          absorb(pages); // les points apparaissent au fil de l'eau
-          if (pageRef.current < target) await sleep(BATCH_GAP_MS);
+        setPhase("load");
+        const plan = p;
+        let left = budget;
+        while (left > 0 && current()) {
+          const round = Math.min(left, PAGES_PER_LOAD);
+          for (let i = 0, need = round; i < plan.cells.length && need > 0; i++) {
+            while (shouldSplit(plan.cells[i], PAGES_PER_LOAD)) {
+              await splitCell(plan, i, searchArea, query.center, probe);
+              if (!current()) return;
+            }
+            need -= plan.cells[i].todo.length;
+          }
+          const tasks: [Cell, number][] = [];
+          for (const cell of plan.cells) {
+            while (cell.todo.length && tasks.length < round) tasks.push([cell, cell.todo.shift()!]);
+            if (tasks.length >= round) break;
+          }
+          if (!tasks.length) break;
+          left -= tasks.length;
+          setProgress(0);
+          setVersion((v) => v + 1);
+          let finished = 0;
+          await pool(
+            tasks,
+            WORKERS,
+            async ([cell, n]) => {
+              try {
+                const page = await fetchCompaniesPage({ ...cell.circle, contains: query.contains }, n, { signal: ctrl.signal, includeClosed: true, sections: query.sections });
+                if (run !== runRef.current) return;
+                cell.done += 1;
+                absorb(page, !plan.tiled);
+                if (isComplete(cell)) flush();
+              } catch (e) {
+                cell.todo.unshift(n);
+                throw e;
+              } finally {
+                if (run === runRef.current) setProgress(++finished / tasks.length);
+              }
+            },
+            () => !current(),
+          );
         }
       } catch (e) {
-        if (run === runRef.current && !ctrl.signal.aborted) setError(e instanceof Error ? e.message : "Erreur inconnue");
+        if (run === runRef.current && !ctrl.signal.aborted) {
+          ctrl.abort();
+          setError(e instanceof Error ? e.message : "Erreur inconnue");
+        }
       } finally {
         if (run === runRef.current) {
+          flush();
           busyRef.current = false;
-          setLoading(false);
+          setPhase(null);
+          setLoadingAll(false);
         }
       }
     },
-    [center, radiusKm],
+    [query, searchArea, absorb, flush],
   );
 
   useEffect(() => {
-    if (center) void load(true);
+    reset();
+    if (query) void load(PAGES_PER_LOAD);
     return () => abortRef.current?.abort();
-  }, [center, radiusKm, load]);
+  }, [query, load, reset]);
 
-  const loadedResults = Math.min(pagesLoaded * PER_PAGE, totalResults);
-  /** Combien d'entreprises on peut encore charger (en tenant compte du plafond de l'API). */
-  const remaining = Math.max(0, Math.min(totalPages * PER_PAGE, totalResults) - loadedResults);
+  const summary = useMemo(() => (plan ? summarizePlan(plan) : null), [plan, version]);
+  const root = plan && !plan.tiled ? plan.cells[0] : null;
+  const remainingPages = summary?.remainingPages ?? 0;
+  const loadedResults = root ? Math.min(root.done * PER_PAGE, root.total) : 0;
 
   return {
     companies,
-    loading,
+    loading: phase !== null,
+    phase,
+    probes,
+    loadingAll,
     error,
-    hasMore: pagesLoaded < totalPages,
-    totalResults,
+    hasMore: remainingPages > 0,
+    tiled: plan?.tiled ?? false,
+    cellCount: plan?.cells.length ?? 0,
+    coverage: summary?.coverage ?? 0,
+    pending: summary?.pending ?? [],
+    totalResults: root?.total ?? 0,
     loadedResults,
-    remaining,
-    apiLimited,
+    remaining: root ? Math.max(0, Math.min(remainingPages * PER_PAGE, root.total - loadedResults)) : remainingPages * PER_PAGE,
+    etaSeconds: Math.ceil(remainingPages / REQUESTS_PER_SECOND),
+    apiLimited: summary?.capped ?? false,
     dropped,
     progress,
-    loadMore: () => load(false),
+    truncated: query?.truncated ?? false,
+    loadMore: () => void load(PAGES_PER_LOAD),
+    loadAll: () => void load(Infinity),
+    stop: () => abortRef.current?.abort(),
   };
 }
