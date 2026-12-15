@@ -21,7 +21,6 @@ describe("categoryForSection", () => {
   });
 });
 
-// --- Distance perceptuelle entre couleurs (CIEDE2000) -----------------------------------------------------------
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const rgb = (hex: string) => [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
 function lab(hex: string): [number, number, number] {

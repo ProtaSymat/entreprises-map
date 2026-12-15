@@ -3,18 +3,10 @@ import type { CategoryKey } from "../types";
 export interface Category {
   label: string;
   color: string;
-  /**
-   * Contenu SVG de l'icône (viewBox 24×24, tracé au trait, style Lucide), dessinée en blanc sur le cercle coloré.
-   * Source unique : la légende et les marqueurs de la carte utilisent exactement ce même dessin.
-   */
   icon: string;
-  sections: string[]; // sections NAF (lettres)
+  sections: string[];
 }
 
-/**
- * Les 13 couleurs ont été choisies par calcul : distance perceptuelle minimale (CIEDE2000) de 18,8 entre deux
- * catégories, et contraste ≥ 3:1 avec l'icône blanche. Voir categories.test.ts, qui garde ces garanties.
- */
 export const CATEGORIES: Record<CategoryKey, Category> = {
   commerce: {
     label: "Commerce & distribution", color: "#DA500B", sections: ["G"],

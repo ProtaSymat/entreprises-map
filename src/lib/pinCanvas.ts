@@ -4,11 +4,9 @@ import { CATEGORIES } from "./categories";
 import { iconSvg } from "./pinStyles";
 export { pinSize } from "./pinSize";
 
-/** En dessous de cette taille, le cercle est trop petit pour que l'icône reste lisible : on ne la dessine pas. */
 export const MIN_ICON_SIZE = 18;
 const SHADOW_PAD = 4;
 
-// --- Icônes : chaque SVG est décodé une seule fois, puis réutilisé pour tous les marqueurs ------------------------
 const icons = new Map<CategoryKey, HTMLImageElement>();
 let onIconReady: (() => void) | null = null;
 
@@ -17,7 +15,7 @@ function iconFor(cat: CategoryKey): HTMLImageElement | null {
   if (!img) {
     img = new Image();
     img.onload = () => {
-      sprites.clear(); // les pastilles déjà dessinées n'avaient pas leur icône
+      sprites.clear();
       onIconReady?.();
     };
     img.src = `data:image/svg+xml,${encodeURIComponent(iconSvg(CATEGORIES[cat].icon))}`;
@@ -26,7 +24,6 @@ function iconFor(cat: CategoryKey): HTMLImageElement | null {
   return img.complete && img.naturalWidth > 0 ? img : null;
 }
 
-// --- Pastilles : dessinées une fois par (catégorie, taille, densité de pixels), puis copiées à chaque image ---------
 const sprites = new Map<string, HTMLCanvasElement>();
 
 function sprite(cat: CategoryKey, size: number, dpr: number): HTMLCanvasElement {
@@ -42,7 +39,6 @@ function sprite(cat: CategoryKey, size: number, dpr: number): HTMLCanvasElement 
   const mid = logical / 2;
   const border = Math.max(1.5, size * 0.07);
 
-  // Contour blanc + ombre, puis disque de la couleur de la catégorie : même rendu que la pastille de la légende.
   ctx.shadowColor = "rgba(15, 23, 42, .38)";
   ctx.shadowBlur = 5;
   ctx.shadowOffsetY = 2;
@@ -63,14 +59,13 @@ function sprite(cat: CategoryKey, size: number, dpr: number): HTMLCanvasElement 
       const s = size * 0.54;
       ctx.drawImage(img, mid - s / 2, mid - s / 2, s, s);
     } else {
-      complete = false; // icône pas encore décodée : on ne mémorise pas cette pastille
+      complete = false;
     }
   }
   if (complete) sprites.set(key, c);
   return c;
 }
 
-/** Pastille de compteur en haut à droite d'un marqueur qui regroupe plusieurs entreprises. */
 function drawCount(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, count: number) {
   const r = Math.max(6.5, size * 0.3);
   const cx = x + size * 0.36, cy = y - size * 0.36;
@@ -88,11 +83,10 @@ function drawCount(ctx: CanvasRenderingContext2D, x: number, y: number, size: nu
   ctx.fillText(count > 99 ? "99+" : String(count), cx, cy + 0.5);
 }
 
-/** Marqueur d'entreprise dessiné sur le canvas : un cercle Leaflet qui porte sa catégorie. */
 export interface PinOptions extends L.CircleMarkerOptions {
   category: CategoryKey;
-  /** Nombre d'entreprises à cette adresse : au-delà d'une, une pastille de compteur est dessinée. */
   count: number;
+  faded: boolean;
 }
 
 interface PinRenderer extends L.Canvas {
@@ -110,11 +104,6 @@ interface PinMarkerInternal extends L.CircleMarker {
 
 type CanvasCtor = { extend(props: object): new (options?: L.RendererOptions) => PinRenderer };
 
-/**
- * Rendu canvas de tous les marqueurs : un seul élément <canvas> quel que soit le nombre d'entreprises.
- * On réutilise le moteur de Leaflet (déplacement, zoom, clic, survol, éléments hors écran ignorés)
- * et on remplace seulement le dessin d'un cercle par la copie d'une pastille préparée à l'avance.
- */
 export function createPinRenderer(): PinRenderer {
   const PinCanvas = (L.Canvas as unknown as CanvasCtor).extend({
     _updateCircle(this: PinRenderer, layer: PinMarkerInternal) {
@@ -124,8 +113,10 @@ export function createPinRenderer(): PinRenderer {
       const dpr = L.Browser.retina ? 2 : 1;
       const p = layer._point;
       const x = Math.round(p.x), y = Math.round(p.y);
+      if (layer.options.faded) this._ctx.globalAlpha = 0.45;
       this._ctx.drawImage(sprite(layer.options.category, size, dpr), x - logical / 2, y - logical / 2, logical, logical);
       if (layer.options.count > 1) drawCount(this._ctx, x, y, size, layer.options.count);
+      this._ctx.globalAlpha = 1;
     },
   });
   const renderer = new PinCanvas({ padding: 0.4, tolerance: 2 });

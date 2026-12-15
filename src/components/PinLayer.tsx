@@ -7,7 +7,6 @@ import { createPinRenderer, pinSize, type PinOptions } from "../lib/pinCanvas";
 
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
 
-/** Au-delà de ce nombre de points, les marqueurs sont un peu plus petits pour rester lisibles. */
 export const DENSE_THRESHOLD = 400;
 
 type Pin = L.CircleMarker & { group: Group; options: PinOptions };
@@ -15,15 +14,9 @@ type Pin = L.CircleMarker & { group: Group; options: PinOptions };
 interface Props {
   companies: Company[];
   onSelect: (c: Company) => void;
-  /** Clic sur un marqueur qui regroupe plusieurs entreprises. */
   onGroup: (g: Group) => void;
 }
 
-/**
- * Tous les marqueurs d'entreprises, dessinés sur UN seul canvas (voir lib/pinCanvas.ts) : la carte reste fluide
- * avec des milliers de points, là où un élément HTML par marqueur ralentit le déplacement et le zoom.
- * Seule l'entreprise sélectionnée est un vrai élément HTML (voir MapView), pour sa fiche et son animation.
- */
 export function PinLayer({ companies, onSelect, onGroup }: Props) {
   const map = useMap();
   const dense = companies.length > DENSE_THRESHOLD;
@@ -36,7 +29,6 @@ export function PinLayer({ companies, onSelect, onGroup }: Props) {
   const resizeRef = useRef<() => void>(() => {});
   const state = useRef<{ group: L.FeatureGroup; renderer: ReturnType<typeof createPinRenderer>; pins: Map<string, Pin>; size: number } | null>(null);
 
-  // Création : un moteur de rendu, un groupe pour les événements, une info-bulle partagée par tous les marqueurs.
   useEffect(() => {
     const renderer = createPinRenderer();
     const group = L.featureGroup().addTo(map);
@@ -60,7 +52,6 @@ export function PinLayer({ companies, onSelect, onGroup }: Props) {
     });
     group.on("mouseout", () => map.closeTooltip(tip));
 
-    // Taille selon le zoom : mise à jour seulement quand elle change vraiment.
     const resize = () => {
       const st = state.current;
       if (!st) return;
@@ -84,7 +75,6 @@ export function PinLayer({ companies, onSelect, onGroup }: Props) {
     };
   }, [map]);
 
-  // Mise à jour : on n'ajoute que les nouvelles entreprises et on ne retire que celles qui ont disparu.
   useEffect(() => {
     const st = state.current;
     if (!st) return;
@@ -100,16 +90,16 @@ export function PinLayer({ companies, onSelect, onGroup }: Props) {
     for (const g of groups) {
       const pin = st.pins.get(g.key);
       if (pin) {
-        // Même adresse, mais le contenu a changé (filtre, chargement d'un nouveau lot) : on met à jour le marqueur.
-        if (pin.group.companies.length !== g.companies.length || pin.options.category !== g.category) {
+        if (pin.group.companies.length !== g.companies.length || pin.options.category !== g.category || pin.options.faded !== g.closed) {
           pin.group = g;
           pin.options.category = g.category;
           pin.options.count = g.companies.length;
+          pin.options.faded = g.closed;
           pin.redraw();
         }
         continue;
       }
-      const options: PinOptions = { renderer: st.renderer, category: g.category, count: g.companies.length, radius: st.size / 2, bubblingMouseEvents: false, stroke: false, fill: false };
+      const options: PinOptions = { renderer: st.renderer, category: g.category, count: g.companies.length, faded: g.closed, radius: st.size / 2, bubblingMouseEvents: false, stroke: false, fill: false };
       const created = L.circleMarker([g.lat, g.lng], options) as Pin;
       created.group = g;
       st.pins.set(g.key, created);
@@ -117,7 +107,6 @@ export function PinLayer({ companies, onSelect, onGroup }: Props) {
     }
   }, [companies, map]);
 
-  // Passage en mode dense (ou retour) : on recalcule la taille.
   useEffect(() => {
     resizeRef.current();
   }, [dense]);
