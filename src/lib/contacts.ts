@@ -112,5 +112,7 @@ export function asCompany(t: TrackedCompany): Company {
     lat: t.lat,
     lng: t.lng,
     directors: [],
+    employer: null,
+    staffBand: null,
   };
 }

@@ -7,12 +7,13 @@ import { CategoryBadge } from "./CategoryBadge";
 import { useContacts } from "../hooks/useContacts";
 import { STATUS_LABELS } from "../lib/contacts";
 
-export type SidebarTab = "companies" | "analysis";
+export type SidebarTab = "companies" | "analysis" | "employment";
 
 interface Props {
   initialTab: SidebarTab;
   zonePanel: ReactNode;
   analysisPanel: ReactNode;
+  employmentPanel: ReactNode;
   exchangePanel: ReactNode;
   contactsPanel: ReactNode;
   comparePanel: ReactNode;
@@ -166,6 +167,7 @@ export function Sidebar(p: Props) {
         <div role="tablist" aria-label="Volet">
           {tabButton("companies", "Entreprises", p.hasZone ? p.visible.length : undefined)}
           {tabButton("analysis", "Analyse")}
+          {tabButton("employment", "Emploi")}
         </div>
         <button type="button" className={"tabs-share" + (shareOpen ? " on" : "")} aria-expanded={shareOpen} aria-label="Exporter, importer, partager" title="Exporter, importer, partager" onClick={() => setShareOpen((o) => !o)}>
           <ShareIcon />
@@ -214,9 +216,15 @@ export function Sidebar(p: Props) {
         </div>
       )}
 
+      {tab === "employment" && (
+        <div className="tab-panel tab-scroll" role="tabpanel" id="panel-employment" aria-labelledby="tab-employment">
+          {p.employmentPanel}
+        </div>
+      )}
+
       <details className="note">
         <summary>Sources et RGPD</summary>
-        API Recherche d'entreprises (SIRENE), API Géo, Géoplateforme IGN (isochrones, IRIS, WMTS), BODACC, OpenStreetMap. Pour du démarchage, respecte les règles de la CNIL.
+        API Recherche d'entreprises (SIRENE), API Géo, Géoplateforme IGN (isochrones, IRIS, WMTS), BODACC, URSSAF, INSEE (recensement), France Travail (enquête BMO), OpenStreetMap. Pour du démarchage, respecte les règles de la CNIL.
       </details>
     </aside>
   );

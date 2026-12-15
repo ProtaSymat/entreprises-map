@@ -16,6 +16,9 @@
 
 ## Recherche de lieux
 
+- Une ville est placée à sa **mairie** (champ `mairie` de l'API Géo), pas au centre géométrique de la commune : à Arles, ce centre tombe en Camargue, à 15 km du centre-ville.
+- Le point de départ se **déplace à la souris** : la zone n'est rechargée qu'une fois, au lâcher, et garde son nom.
+
 - Autocomplétion avec antirebond, navigation clavier (↑ ↓ ↵ échap), surlignage insensible aux accents et recherches récentes.
 - **Homonymes** : quand plusieurs villes portent exactement le nom tapé, un bandeau l'indique, chaque ville affiche son code de département, et Entrée ne choisit pas à ta place.
 - Un code postal (5 chiffres) ou une adresse fonctionnent aussi.
@@ -45,10 +48,11 @@ Vol animé vers le lieu, repère pulsant avec le nom de la ville, cercle de rayo
 
 ## Organisation du volet
 
-Le volet de gauche garde en haut ce qui sert à tout : la recherche et la zone d'étude. En dessous, deux onglets, un seul visible à la fois :
+Le volet de gauche garde en haut ce qui sert à tout : la recherche et la zone d'étude. En dessous, trois onglets, un seul visible à la fois :
 
 - **Entreprises** : une ligne « Filtres » repliable, le choix entre toutes les entreprises et celles qu'on suit, une ligne de statut (le détail se déplie), puis la liste.
 - **Analyse** : l'analyse spatiale, avec la comparaison de zones repliée en dessous.
+- **Emploi** : qui recrute et qui emploie autour, voir plus bas.
 
 Ce qui sert rarement sort du volet : le fond de carte est un tiroir ouvert depuis la barre d'outils de la carte, et l'export, l'import et le partage sont derrière l'icône à droite des onglets.
 
@@ -153,6 +157,21 @@ La fiche affiche aussi les cinq dernières annonces BODACC de l'entreprise et si
 ## Comparer des zones
 
 « Garder cette zone pour comparer » mémorise le profil de la zone (jusqu'à trois) : effectif, surface, densité, établissements pour 1 000 habitants, part des établissements créés depuis 5 ans et répartition par secteur. Le tableau les met côte à côte avec la zone actuelle, valeur la plus haute en gras. Une zone chargée partiellement est signalée.
+
+## Emploi
+
+L'onglet Emploi réunit quatre sources, chacune à son échelle, écrite dans l'interface :
+
+| Section | Source | Échelle |
+| --- | --- | --- |
+| Projets de recrutement | France Travail, enquête Besoins en main-d'œuvre | département |
+| Employeurs dans la zone | SIRENE (caractère employeur, tranche d'effectif de l'établissement) | zone d'étude |
+| Emploi salarié privé | URSSAF, effectifs par commune et code APE | commune au centre de la zone |
+| Chômage | INSEE, recensement (API Melodi) | commune, zone d'emploi, France |
+
+- La tranche d'effectif manque pour environ deux tiers des établissements. L'outil n'en tire donc pas de nombre de salariés : il compte les employeurs et donne la taille quand elle est connue, avec sa part de couverture. Les salariés viennent de l'URSSAF.
+- La BMO n'a pas de correspondance commune → bassin en open data : elle est agrégée par département. `scripts/build_bmo.py` transforme le fichier Excel publié par France Travail en `public/data/bmo-2026.json` (120 Ko). Les effectifs inférieurs à 5 sont masqués par la source et comptés à 0, soit moins de 2,3 % des projets.
+- URSSAF et INSEE sont interrogés directement depuis le navigateur, sans clé. Les réponses sont gardées en mémoire par commune.
 
 ## RGPD
 

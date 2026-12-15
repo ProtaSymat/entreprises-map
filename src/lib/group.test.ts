@@ -4,7 +4,7 @@ import type { Company } from "../types";
 
 const co = (id: string, lat: number, lng: number, category: Company["category"] = "pro"): Company => ({
   id, siren: id, name: id, tradeName: "", naf: "", section: "", category, address: "", city: "", isHeadOffice: true,
-  headOfficeCity: "", isSoleTrader: false, isClosed: false, createdAt: null, closedAt: null, lat, lng, directors: [],
+  headOfficeCity: "", isSoleTrader: false, isClosed: false, createdAt: null, closedAt: null, lat, lng, directors: [], employer: null, staffBand: null,
 });
 
 describe("groupByLocation", () => {

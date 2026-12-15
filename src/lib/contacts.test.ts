@@ -5,7 +5,7 @@ import { fetchAnnouncements } from "../api/bodacc";
 
 const company = (id: string, name = "BOULANGERIE"): Company => ({
   id, siren: id.slice(0, 9), name, tradeName: "", naf: "10.71C", section: "C", category: "industrie", address: "1 RUE X", city: "LYON",
-  isHeadOffice: true, headOfficeCity: "LYON", isSoleTrader: false, isClosed: false, createdAt: null, closedAt: null, lat: 45.76, lng: 4.84, directors: [],
+  isHeadOffice: true, headOfficeCity: "LYON", isSoleTrader: false, isClosed: false, createdAt: null, closedAt: null, lat: 45.76, lng: 4.84, directors: [], employer: null, staffBand: null,
 });
 
 describe("suivi des contacts", () => {

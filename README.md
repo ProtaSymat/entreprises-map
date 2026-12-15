@@ -2,7 +2,7 @@
 
 Une carte des entreprises autour d'un point, construite sur la base SIRENE. Au départ je voulais juste repérer les boîtes à démarcher près de chez moi. C'est devenu un petit SIG qui tourne dans le navigateur : zones d'étude, maillage, pôles d'activité, frise des créations, export en Lambert-93.
 
-Il n'y a ni serveur ni clé d'API. Tout passe par des API publiques : Recherche d'entreprises, API Géo, Géoplateforme IGN, BODACC et Overpass pour les téléphones et horaires quand OpenStreetMap les connaît.
+Il n'y a ni serveur ni clé d'API. Tout passe par des API publiques : Recherche d'entreprises, API Géo, Géoplateforme IGN, BODACC, URSSAF, INSEE et Overpass pour les téléphones et horaires quand OpenStreetMap les connaît.
 
 Démo : https://protasymat.github.io/entreprises-map/
 
@@ -45,6 +45,7 @@ DBSCAN, le plus proche voisin et la grille de chaleur tournent dans un Web Worke
 - Un lien partageable : tout l'état tient dans le `#` de l'URL.
 - Un suivi des contacts (statut et note) gardé en `localStorage`, et les dernières annonces BODACC dans la fiche de chaque entreprise.
 - Une comparaison de trois zones côte à côte.
+- Un onglet Emploi : les métiers qui recrutent dans le département (enquête BMO), les employeurs de la zone, l'emploi salarié de la commune (URSSAF) et le chômage du recensement. Chaque chiffre affiche son échelle, pour ne jamais faire passer une donnée départementale pour celle d'un quartier.
 
 Les marqueurs sont dessinés sur un seul canvas, et la liste latérale est virtualisée. Plusieurs milliers de points restent fluides.
 

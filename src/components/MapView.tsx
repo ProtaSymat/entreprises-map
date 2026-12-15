@@ -83,20 +83,42 @@ function ContextPicker({ onPick }: { onPick: (p: LatLng) => void }) {
   return null;
 }
 
-function CenterMarker({ center, label }: { center: LatLng; label: string | null }) {
+function CenterMarker({ center, label, onMove }: { center: LatLng; label: string | null; onMove?: (pos: LatLng) => void }) {
   const icon = useMemo(
     () =>
       L.divIcon({
-        className: "cm-wrap",
-        iconSize: [0, 0],
+        className: "cm-wrap" + (onMove ? " movable" : ""),
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
         html:
           `<div class="cm"><i class="ring r1"></i><i class="ring r2"></i><i class="ring r3"></i><i class="core"></i>` +
           (label ? `<span class="tag">${escapeHtml(label)}</span>` : "") +
           `</div>`,
       }),
-    [label],
+    [label, onMove],
   );
-  return <Marker key={`${center.lat},${center.lng}`} position={[center.lat, center.lng]} icon={icon} interactive={false} keyboard={false} zIndexOffset={-100} />;
+  const handlers = useMemo(
+    () => ({
+      dragend: (e: L.DragEndEvent) => {
+        const ll = (e.target as L.Marker).getLatLng();
+        onMove?.({ lat: ll.lat, lng: ll.lng });
+      },
+    }),
+    [onMove],
+  );
+  return (
+    <Marker
+      key={`${center.lat},${center.lng}`}
+      position={[center.lat, center.lng]}
+      icon={icon}
+      interactive={!!onMove}
+      draggable={!!onMove}
+      keyboard={false}
+      zIndexOffset={-100}
+      title={onMove ? "Glisser pour déplacer le point de départ" : undefined}
+      eventHandlers={handlers}
+    />
+  );
 }
 
 function PopupOpener({ marker }: { marker: RefObject<L.Marker> }) {
@@ -159,6 +181,7 @@ function GroupPopup({ group, onPick, onClose }: { group: Group; onPick: (c: Comp
 interface Props {
   zone: Zone | null;
   anchor: { pos: LatLng; label: string } | null;
+  onMoveAnchor?: (pos: LatLng) => void;
   companies: Company[];
   showPins: boolean;
   loading: boolean;
@@ -205,7 +228,7 @@ export function MapView(p: Props) {
 
       {zone && <ZoneLayer zone={zone} filled={!p.analysisLayers} />}
       {zone && <PendingLayer areas={p.pending} />}
-      {anchor && <CenterMarker center={anchor.pos} label={anchor.label} />}
+      {anchor && <CenterMarker center={anchor.pos} label={anchor.label} onMove={p.onMoveAnchor} />}
       {p.imported && <ImportedLayer layer={p.imported} />}
       {p.analysisLayers}
 

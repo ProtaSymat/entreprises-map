@@ -14,7 +14,7 @@ const company = (x: number, y: number, category: CategoryKey = "commerce", id = 
   const { lat, lng } = proj.inverse({ x, y });
   return {
     id, siren: id, name: id, tradeName: "", naf: "", section: "", category, address: "", city: "", isHeadOffice: true, headOfficeCity: "",
-    isSoleTrader: false, isClosed: false, createdAt: null, closedAt: null, lat, lng, directors: [],
+    isSoleTrader: false, isClosed: false, createdAt: null, closedAt: null, lat, lng, directors: [], employer: null, staffBand: null,
   };
 };
 

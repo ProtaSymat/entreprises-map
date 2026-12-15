@@ -10,6 +10,7 @@ const ENDPOINT = "https://recherche-entreprises.api.gouv.fr/near_point";
 export const PER_PAGE = 25;
 export const REQUESTS_PER_SECOND = 6.25;
 export const CACHE_HOURS = 24;
+const CACHE_SCHEMA = "v2";
 const pace = createPacer(1000 / REQUESTS_PER_SECOND);
 
 interface CachedPage {
@@ -33,6 +34,8 @@ interface RawEtablissement {
   etat_administratif?: string;
   date_creation?: string | null;
   date_fermeture?: string | null;
+  caractere_employeur?: string | null;
+  tranche_effectif_salarie?: string | null;
 }
 export interface RawResult {
   siren: string;
@@ -94,6 +97,8 @@ export function normalizeCompanies(r: RawResult): Company[] {
       lat: pos.lat,
       lng: pos.lng,
       directors,
+      employer: e.caractere_employeur === "O" ? true : e.caractere_employeur === "N" ? false : null,
+      staffBand: e.tranche_effectif_salarie && e.tranche_effectif_salarie !== "NN" ? e.tranche_effectif_salarie : null,
     });
   }
   return out;
@@ -130,7 +135,7 @@ export async function fetchCompaniesPage(area: SearchArea, page: number, { signa
     limite_matching_etablissements: "100",
   });
   if (sections?.length) params.set("section_activite_principale", sections.join(","));
-  const key = params.toString();
+  const key = `${CACHE_SCHEMA}|${params}`;
   const cached = await pageCache.get(key);
   if (signal?.aborted) throw new DOMException("Abandon", "AbortError");
   const fetched = cached ?? (await fetchPage(params, signal, retries));

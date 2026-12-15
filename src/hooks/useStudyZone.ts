@@ -39,6 +39,10 @@ export function useStudyZone(initial: ShareState) {
     setMode(leaveFreeShape);
   }, []);
 
+  const moveAnchor = useCallback((pos: LatLng) => {
+    setAnchor((a) => ({ pos: { ...pos }, label: a?.label ?? `Point ${pos.lat.toFixed(4)}, ${pos.lng.toFixed(4)}` }));
+  }, []);
+
   const changeMode = (m: ZoneMode) => {
     setMode(m);
     setDrawing(m === "draw" && !drawn);
@@ -92,6 +96,7 @@ export function useStudyZone(initial: ShareState) {
     setRadiusKm,
     setIso,
     goTo,
+    moveAnchor,
     changeMode,
     startDrawing: () => setDrawing(true),
     stopDrawing: () => setDrawing(false),

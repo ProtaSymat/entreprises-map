@@ -4,7 +4,7 @@ import { densityKm2, parseKept, perThousand, sectorsToShow, zoneProfile } from "
 
 const co = (category: CategoryKey, createdAt: string | null): Company => ({
   id: Math.random().toString(), siren: "1", name: "X", tradeName: "", naf: "", section: "", category, address: "", city: "",
-  isHeadOffice: true, headOfficeCity: "", isSoleTrader: false, isClosed: false, createdAt, closedAt: null, lat: 0, lng: 0, directors: [],
+  isHeadOffice: true, headOfficeCity: "", isSoleTrader: false, isClosed: false, createdAt, closedAt: null, lat: 0, lng: 0, directors: [], employer: null, staffBand: null,
 });
 
 describe("profil de zone", () => {

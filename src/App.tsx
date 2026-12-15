@@ -9,7 +9,7 @@ import { download } from "./lib/export";
 import { exportFile, type ExportKind } from "./lib/exportFiles";
 import { describeLayer } from "./lib/importGeo";
 import { decodeShare, encodeShare, type AnalysisMode, type Basemap } from "./lib/urlState";
-import { zoneGeometry } from "./lib/zone";
+import { zoneGeometry, zoneQuery } from "./lib/zone";
 import { dataNote, loadingLabel, statusLines } from "./lib/status";
 import { COMPANIES_PER_LOAD, useCompanies } from "./hooks/useCompanies";
 import { useStudyZone } from "./hooks/useStudyZone";
@@ -32,6 +32,7 @@ import { AnalysisLegend } from "./components/AnalysisLegend";
 import { Timeline } from "./components/Timeline";
 import { ContactsPanel } from "./components/ContactsPanel";
 import { ComparePanel } from "./components/ComparePanel";
+import { EmploymentPanel } from "./components/EmploymentPanel";
 import { zoneProfile } from "./lib/compare";
 
 const initial = decodeShare(window.location.hash);
@@ -219,6 +220,15 @@ export default function App() {
             dataNote={note}
           />
         }
+        employmentPanel={
+          <EmploymentPanel
+            center={zone ? zoneQuery(zone).center : null}
+            companies={visible}
+            loading={load.loading}
+            partial={!complete}
+            onSelect={setSelected}
+          />
+        }
         exchangePanel={
           <ExchangePanel
             canExport={!!zone && visible.length > 0}
@@ -252,6 +262,7 @@ export default function App() {
       <MapView
         zone={zone}
         anchor={study.mode === "draw" || study.mode === "import" ? null : study.anchor}
+        onMoveAnchor={study.mode === "commune" || study.mode === "iris" || tool !== "pan" ? undefined : study.moveAnchor}
         companies={visible}
         showPins={mode === "points" || mode === "poles" || showPoints}
         loading={load.loading}

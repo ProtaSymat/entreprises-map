@@ -9,7 +9,7 @@ import { decodeShare, DEFAULT_SHARE, encodeShare } from "./urlState";
 const base: Company = {
   id: "12345678900011", siren: "123456789", name: "CAFÉ \"LE ZINC\"; BAR", tradeName: "", naf: "56.30Z", section: "I", category: "resto",
   address: "1 RUE X 69002 LYON", city: "LYON", isHeadOffice: true, headOfficeCity: "LYON", isSoleTrader: false, isClosed: false,
-  createdAt: "2010-05-01", closedAt: null, lat: 45.76, lng: 4.83, directors: [],
+  createdAt: "2010-05-01", closedAt: null, lat: 45.76, lng: 4.83, directors: [], employer: null, staffBand: null,
 };
 
 describe("analyse temporelle", () => {

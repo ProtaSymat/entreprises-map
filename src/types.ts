@@ -21,6 +21,8 @@ export interface Company {
   lat: number;
   lng: number;
   directors: string[];
+  employer: boolean | null;
+  staffBand: string | null;
 }
 
 export interface LatLng {

@@ -48,6 +48,12 @@ describe("communeToPlace", () => {
   it("ignore une commune sans coordonnées", () => {
     expect(communeToPlace({ nom: "X", code: "1" })).toBeNull();
   });
+
+  it("place la ville à sa mairie plutôt qu'au centre géométrique de la commune", () => {
+    const arles = { nom: "Arles", code: "13004", centre: { coordinates: [4.6513, 43.5441] as [number, number] }, mairie: { coordinates: [4.6274, 43.6768] as [number, number] } };
+    expect(communeToPlace(arles)!.position).toEqual({ lat: 43.6768, lng: 4.6274 });
+    expect(communeToPlace({ ...arles, mairie: null })!.position).toEqual({ lat: 43.5441, lng: 4.6513 });
+  });
 });
 
 describe("homonymes", () => {

@@ -19,6 +19,7 @@ interface RawCommune {
   departement?: { code: string; nom: string };
   region?: { nom: string };
   centre?: { coordinates: [number, number] };
+  mairie?: { coordinates: [number, number] } | null;
   population?: number;
 }
 
@@ -58,7 +59,7 @@ export function highlightSegments(text: string, query: string): Segment[] {
 }
 
 export function communeToPlace(c: RawCommune): Place | null {
-  const coords = c.centre?.coordinates;
+  const coords = c.mairie?.coordinates ?? c.centre?.coordinates;
   if (!coords) return null;
   const dep = c.departement ? `${c.departement.nom} (${c.departement.code})` : "";
   const postcode = c.codesPostaux?.[0];
@@ -112,7 +113,7 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
 
   const communesUrl =
     `https://geo.api.gouv.fr/communes?${isPostcode ? "codePostal" : "nom"}=${encodeURIComponent(q)}` +
-    `&fields=nom,code,codesPostaux,departement,region,centre,population&boost=population&limit=8`;
+    `&fields=nom,code,codesPostaux,departement,region,centre,mairie,population&boost=population&limit=8`;
   const addressesUrl = `https://data.geopf.fr/geocodage/search?index=address&limit=5&q=${encodeURIComponent(q)}`;
 
   const [communes, features] = await Promise.all([
