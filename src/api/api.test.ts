@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchCompaniesPage, normalizeCompanies, withinRadius } from "./entreprises";
+import { clearPageCache, fetchCompaniesPage, normalizeCompanies, withinRadius } from "./entreprises";
 import { namesMatch, normalizeName } from "./overpass";
 import { distanceKm } from "../lib/geo";
 import { createPacer, pool } from "../lib/paging";
@@ -94,7 +94,10 @@ describe("rapprochement de noms OSM", () => {
 
 describe("fetchCompaniesPage", () => {
   const center = { lat: 48.7666, lng: 1.0833 };
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await clearPageCache();
+  });
 
   const stubApi = (body: unknown, status = 200) => {
     const fn = vi.fn().mockResolvedValue({ ok: status < 400, status, json: async () => body });
@@ -116,6 +119,23 @@ describe("fetchCompaniesPage", () => {
     expect(page.totalPages).toBe(92);
     expect(page.companies.map((c) => c.id)).toEqual(["a"]);
     expect(page.dropped).toBe(1);
+  });
+
+  it("sert une page déjà reçue depuis le cache, sans requête ni attente", async () => {
+    const fn = stubApi({ total_results: 1, total_pages: 1, results: [{ siren: "1", siege: { ...SIEGE_PARIS, latitude: "48.767", longitude: "1.084" } }] });
+    const first = await fetchCompaniesPage({ center, radiusKm: 1.5 }, 1);
+    const second = await fetchCompaniesPage({ center, radiusKm: 1.5 }, 1);
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(second.companies.map((c) => c.id)).toEqual(first.companies.map((c) => c.id));
+    await fetchCompaniesPage({ center, radiusKm: 1.5 }, 2);
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("ne met pas en cache une réponse en erreur", async () => {
+    const fn = stubApi({}, 500);
+    await expect(fetchCompaniesPage({ center, radiusKm: 1.7 }, 1)).rejects.toThrow("500");
+    await expect(fetchCompaniesPage({ center, radiusKm: 1.7 }, 1)).rejects.toThrow("500");
+    expect(fn).toHaveBeenCalledTimes(2);
   });
 
   it("transmet le signal d'annulation et les paramètres de zone", async () => {
@@ -261,7 +281,10 @@ describe("searchCompanies", () => {
 });
 
 describe("entreprises fermées", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await clearPageCache();
+  });
   const raw = {
     siren: "111111111", nom_complet: "ANCIENNE BOULANGERIE", section_activite_principale: "C", etat_administratif: "C",
     siege: { siret: "11111111100011", latitude: "44.2", longitude: "0.3", adresse: "X", libelle_commune: "LAVARDAC", etat_administratif: "F" },

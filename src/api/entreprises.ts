@@ -2,13 +2,23 @@ import type { Company, LatLng } from "../types";
 import { categoryForSection } from "../lib/categories";
 import { withinRadius } from "../lib/zone";
 import { createPacer } from "../lib/paging";
+import { createStore } from "../lib/cache";
 
 export { withinRadius };
 
 const ENDPOINT = "https://recherche-entreprises.api.gouv.fr/near_point";
 export const PER_PAGE = 25;
 export const REQUESTS_PER_SECOND = 6.25;
+export const CACHE_HOURS = 24;
 const pace = createPacer(1000 / REQUESTS_PER_SECOND);
+
+interface CachedPage {
+  all: Company[];
+  totalPages: number;
+  totalResults: number;
+}
+const pageCache = createStore<CachedPage>("pages", CACHE_HOURS * 3600_000);
+export const clearPageCache = () => pageCache.clear();
 
 interface RawDirigeant { nom?: string; prenoms?: string; qualite?: string }
 interface RawEtablissement {
@@ -119,24 +129,37 @@ export async function fetchCompaniesPage(area: SearchArea, page: number, { signa
     limite_matching_etablissements: "100",
   });
   if (sections?.length) params.set("section_activite_principale", sections.join(","));
-  await pace(signal);
-  const res = await fetch(`${ENDPOINT}?${params}`, { signal });
-  if (res.status === 429 && retries > 0) {
-    pace.hold(1500);
-    return fetchCompaniesPage(area, page, { signal, includeClosed, sections, retries: retries - 1 });
-  }
-  if (!res.ok) throw new Error(`API Recherche d'entreprises : ${res.status}`);
-  const json = (await res.json()) as ApiResponse;
-  const all = json.results.flatMap(normalizeCompanies).filter((c) => includeClosed || !c.isClosed);
+  const key = params.toString();
+  const cached = await pageCache.get(key);
+  if (signal?.aborted) throw new DOMException("Abandon", "AbortError");
+  const fetched = cached ?? (await fetchPage(params, signal, retries));
+  if (!cached) void pageCache.set(key, fetched);
+  const all = fetched.all.filter((c) => includeClosed || !c.isClosed);
   const keep = area.contains ?? ((p: LatLng) => withinRadius(area.center, area.radiusKm, p));
   const inside = all.filter(keep);
   const seen = new Set<string>();
   const companies = inside.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
   return {
     companies,
+    totalPages: fetched.totalPages,
+    totalResults: fetched.totalResults,
+    dropped: all.length - inside.length,
+  };
+}
+
+async function fetchPage(params: URLSearchParams, signal: AbortSignal | undefined, retries: number): Promise<CachedPage> {
+  await pace(signal);
+  const res = await fetch(`${ENDPOINT}?${params}`, { signal });
+  if (res.status === 429 && retries > 0) {
+    pace.hold(1500);
+    return fetchPage(params, signal, retries - 1);
+  }
+  if (!res.ok) throw new Error(`API Recherche d'entreprises : ${res.status}`);
+  const json = (await res.json()) as ApiResponse;
+  return {
+    all: json.results.flatMap(normalizeCompanies),
     totalPages: json.total_pages ?? 1,
     totalResults: json.total_results ?? json.results.length,
-    dropped: all.length - inside.length,
   };
 }
 
