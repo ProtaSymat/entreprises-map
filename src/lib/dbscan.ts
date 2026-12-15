@@ -17,14 +17,18 @@ export function dbscan(points: XY[], eps: number, minPts: number): Int32Array {
       continue;
     }
     labels[i] = cluster;
-    const queue = neighbours.filter((j) => j !== i);
-    for (let k = 0; k < queue.length; k++) {
-      const j = queue[k];
+    const queue: number[] = [];
+    const claim = (j: number) => {
       if (labels[j] === NOISE) labels[j] = cluster;
-      if (labels[j] !== -2) continue;
-      labels[j] = cluster;
-      const nj = index.within(j, eps);
-      if (nj.length >= minPts) for (const n of nj) if (labels[n] === -2 || labels[n] === NOISE) queue.push(n);
+      else if (labels[j] === -2) {
+        labels[j] = cluster;
+        queue.push(j);
+      }
+    };
+    for (const j of neighbours) claim(j);
+    for (let k = 0; k < queue.length; k++) {
+      const nj = index.within(queue[k], eps);
+      if (nj.length >= minPts) for (const n of nj) claim(n);
     }
     cluster++;
   }
@@ -62,8 +66,8 @@ export function detectPoles(companies: Company[], origin: LatLng, eps: number, m
     const list = members.map((i) => companies[i]);
     const pad = eps / 2;
     const padded: XY[] = [];
-    for (const i of members)
-      for (let a = 0; a < 8; a++) padded.push({ x: pts[i].x + pad * Math.cos((a * Math.PI) / 4), y: pts[i].y + pad * Math.sin((a * Math.PI) / 4) });
+    for (const p of convexHull(members.map((i) => pts[i])))
+      for (let a = 0; a < 8; a++) padded.push({ x: p.x + pad * Math.cos((a * Math.PI) / 4), y: p.y + pad * Math.sin((a * Math.PI) / 4) });
     const ring: Position[] = convexHull(padded).map((p) => {
       const ll = proj.inverse(p);
       return [ll.lng, ll.lat];

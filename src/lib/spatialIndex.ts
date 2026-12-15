@@ -1,7 +1,10 @@
 import type { XY } from "./projection";
 
+const CELL_OFFSET = 2 ** 25;
+const CELL_SPAN = 2 ** 26;
+
 export class GridIndex {
-  private cells = new Map<string, number[]>();
+  private cells = new Map<number, number[]>();
 
   constructor(private points: XY[], private cellSize: number) {
     points.forEach((p, i) => {
@@ -13,7 +16,7 @@ export class GridIndex {
   }
 
   private key(ix: number, iy: number) {
-    return `${ix},${iy}`;
+    return (ix + CELL_OFFSET) * CELL_SPAN + iy + CELL_OFFSET;
   }
 
   within(i: number, radius: number): number[] {
