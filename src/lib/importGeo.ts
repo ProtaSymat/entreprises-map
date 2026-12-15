@@ -105,3 +105,12 @@ export function parseGeoJSON(text: string, name: string): ImportedLayer {
   const area: AreaGeometry | null = polygons.length === 0 ? null : polygons.length === 1 ? { type: "Polygon", coordinates: polygons[0] } : { type: "MultiPolygon", coordinates: polygons };
   return { name, data: { type: "FeatureCollection", features }, area, crs, counts };
 }
+
+export function describeLayer(l: ImportedLayer): string {
+  const parts = [
+    l.counts.polygons ? `${l.counts.polygons} surface(s)` : null,
+    l.counts.lines ? `${l.counts.lines} ligne(s)` : null,
+    l.counts.points ? `${l.counts.points} point(s)` : null,
+  ].filter(Boolean);
+  return parts.join(", ") || "aucune géométrie";
+}

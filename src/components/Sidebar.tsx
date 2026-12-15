@@ -83,7 +83,7 @@ export function Sidebar(p: Props) {
           <input type="checkbox" checked={p.hideClosed || p.timeFiltered} disabled={p.timeFiltered} onChange={(e) => p.onHideClosed(e.target.checked)} />
           Masquer les entreprises fermées{p.timeFiltered ? " (date choisie)" : ""}
         </label>
-        <label className="small" title="L'API ne renvoie alors que les secteurs d'activité cochés dans la légende : bien plus rapide dans une zone dense. Cocher une autre catégorie relance le chargement.">
+        <label className="small" title="L'API ne renvoie alors que les secteurs d'activité cochés dans le panneau Catégories : bien plus rapide dans une zone dense. Cocher une autre catégorie relance le chargement.">
           <input type="checkbox" checked={p.apiFilter} onChange={(e) => p.onApiFilter(e.target.checked)} />
           Ne charger que les catégories cochées
         </label>

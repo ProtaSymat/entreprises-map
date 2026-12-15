@@ -62,7 +62,7 @@ export function LoadToast(p: Props) {
       )}
       <div className="toast-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
       {!p.apiFilter && !p.loadingAll && (
-        <p className="toast-tip">Plus rapide : décoche les catégories inutiles dans la légende et coche « Ne charger que les catégories cochées ».</p>
+        <p className="toast-tip">Plus rapide : décoche les catégories inutiles dans le panneau Catégories et coche « Ne charger que les catégories cochées ».</p>
       )}
       {p.apiLimited && <p className="toast-warn">Une adresse au moins regroupe plus de 10 000 entreprises (domiciliation) : l'API ne permet pas de toutes les obtenir.</p>}
       <div className="toast-actions">
