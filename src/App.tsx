@@ -33,6 +33,7 @@ import { Timeline } from "./components/Timeline";
 import { ContactsPanel } from "./components/ContactsPanel";
 import { ComparePanel } from "./components/ComparePanel";
 import { zoneProfile } from "./lib/compare";
+import { Analytics } from "@vercel/analytics/react";
 
 const initial = decodeShare(window.location.hash);
 const IDLE_MESSAGE = "Cherche une ville, une adresse ou une entreprise, ou fais un clic droit sur la carte.";
@@ -342,6 +343,7 @@ export default function App() {
           </>
         }
       />
+      <Analytics />
     </div>
   );
 }
