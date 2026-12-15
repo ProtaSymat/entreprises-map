@@ -347,3 +347,23 @@ select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; ba
   .drawer { left: 60px; top: 58px; width: min(272px, calc(100% - 74px)); }
 }
 .tl-summary .tl-muted { margin-left: 10px; }
+.track { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
+.track-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: #111827; }
+.track select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12px; }
+.track textarea { width: 100%; box-sizing: border-box; padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; font: inherit; font-size: 12px; resize: vertical; }
+.bodacc ul { margin: 2px 0 0; padding-left: 16px; }
+.bodacc li { margin: 1px 0; }
+.bodacc-title { font-weight: 600; color: #374151; }
+.item-tracked { flex: none; padding: 0 6px; border-radius: 999px; background: #dbeafe; color: #1e40af; font-size: 10px; font-style: normal; font-weight: 700; line-height: 16px; }
+.contacts { display: grid; gap: 8px; padding-top: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips button { padding: 2px 8px; border-radius: 999px; font-size: 11px; color: var(--muted-strong); }
+.chips button.on { background: var(--fg); border-color: var(--fg); color: #fff; }
+.contact-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.contact-list li + li { border-top: 1px solid var(--line); }
+.contact-list button { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 7px 9px; border: 0; border-radius: 0; text-align: left; background: none; }
+.contact-list button:hover { background: var(--panel); }
+.contact-txt { min-width: 0; display: grid; font-size: 12px; }
+.contact-txt b, .contact-txt span, .contact-txt em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contact-txt span { color: var(--muted); }
+.contact-txt em { color: var(--muted-strong); }

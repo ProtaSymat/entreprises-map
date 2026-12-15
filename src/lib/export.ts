@@ -63,7 +63,7 @@ const CSV_COLUMNS = [
   "entrepreneur_individuel", "fermee", "date_creation", "date_fermeture", "latitude", "longitude", "x_l93", "y_l93",
 ];
 
-const csvCell = (v: unknown): string => {
+export const csvCell = (v: unknown): string => {
   if (v === null || v === undefined) return "";
   const s = typeof v === "boolean" ? (v ? "oui" : "non") : String(v);
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

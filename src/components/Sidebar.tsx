@@ -4,12 +4,15 @@ import type { Place } from "../api/places";
 import { CATEGORIES } from "../lib/categories";
 import { SearchBox } from "./SearchBox";
 import { CategoryBadge } from "./CategoryBadge";
+import { useContacts } from "../hooks/useContacts";
+import { STATUS_LABELS } from "../lib/contacts";
 
 interface Props {
   zonePanel: ReactNode;
   analysisPanel: ReactNode;
   layersPanel: ReactNode;
   exchangePanel: ReactNode;
+  contactsPanel: ReactNode;
   timeFiltered: boolean;
   onLocate: () => void;
   onPlace: (p: Place) => void;
@@ -29,6 +32,7 @@ const ROW_HEIGHT = 56;
 const OVERSCAN = 6;
 
 function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Company) => void }) {
+  const { book } = useContacts();
   const ref = useRef<HTMLDivElement>(null);
   const [first, setFirst] = useState(0);
   const [height, setHeight] = useState(600);
@@ -60,6 +64,7 @@ function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Comp
                 <span>{CATEGORIES[c.category].label}</span>
                 <span className="item-city">{c.city}</span>
                 {c.isClosed && <em className="item-closed">Fermée</em>}
+                {book[c.id] && <em className="item-tracked">{STATUS_LABELS[book[c.id].status]}</em>}
               </span>
             </div>
           </div>
@@ -70,6 +75,7 @@ function CompanyList({ items, onSelect }: { items: Company[]; onSelect: (c: Comp
 }
 
 export function Sidebar(p: Props) {
+  const trackedCount = Object.keys(useContacts().book).length;
   return (
     <aside>
       <div className="top">
@@ -100,6 +106,10 @@ export function Sidebar(p: Props) {
       <details className="details">
         <summary>Exporter, importer, partager</summary>
         {p.exchangePanel}
+      </details>
+      <details className="details">
+        <summary>Suivi des contacts{trackedCount ? ` (${trackedCount})` : ""}</summary>
+        {p.contactsPanel}
       </details>
 
       <ul className="status" aria-live="polite">

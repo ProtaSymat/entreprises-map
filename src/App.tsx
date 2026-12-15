@@ -30,6 +30,7 @@ import { ChoroplethLayer } from "./components/ChoroplethLayer";
 import { PoleLayer } from "./components/PoleLayer";
 import { AnalysisLegend } from "./components/AnalysisLegend";
 import { Timeline } from "./components/Timeline";
+import { ContactsPanel } from "./components/ContactsPanel";
 
 const initial = decodeShare(window.location.hash);
 const IDLE_MESSAGE = "Cherche une ville, une adresse ou une entreprise, ou fais un clic droit sur la carte.";
@@ -66,6 +67,12 @@ export default function App() {
   const analysis = useAnalysis(visible, zone, settings, load.loading);
 
   useEffect(() => setToastDismissed(false), [zone]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const loaded = load.companies.find((c) => c.id === selected.id);
+    if (loaded && loaded !== selected) setSelected(loaded);
+  }, [load.companies, selected]);
 
   const shareHash = encodeShare({
     anchor: study.anchor,
@@ -222,6 +229,7 @@ export default function App() {
             onCopyLink={() => navigator.clipboard.writeText(window.location.href)}
           />
         }
+        contactsPanel={<ContactsPanel onOpen={goToCompany} />}
         timeFiltered={filters.year !== null}
         onLocate={locate}
         onPlace={(p: Place) => goTo(p.position, p.label)}
