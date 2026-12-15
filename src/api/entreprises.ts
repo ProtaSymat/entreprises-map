@@ -100,6 +100,7 @@ export function normalizeCompanies(r: RawResult): Company[] {
 }
 
 export interface Page {
+  cached: boolean;
   companies: Company[];
   totalPages: number;
   totalResults: number;
@@ -140,6 +141,7 @@ export async function fetchCompaniesPage(area: SearchArea, page: number, { signa
   const seen = new Set<string>();
   const companies = inside.filter((c) => (seen.has(c.id) ? false : (seen.add(c.id), true)));
   return {
+    cached: !!cached,
     companies,
     totalPages: fetched.totalPages,
     totalResults: fetched.totalResults,

@@ -131,7 +131,7 @@ export function useCompanies(zone: Zone | null, sections: string[] | null = null
             if (tasks.length >= round) break;
           }
           if (!tasks.length) break;
-          left -= tasks.length;
+          let fromNetwork = 0;
           setProgress(0);
           setVersion((v) => v + 1);
           let finished = 0;
@@ -143,6 +143,7 @@ export function useCompanies(zone: Zone | null, sections: string[] | null = null
                 const page = await fetchCompaniesPage({ ...cell.circle, contains: query.contains }, n, { signal: ctrl.signal, includeClosed: true, sections: query.sections });
                 if (run !== runRef.current) return;
                 cell.done += 1;
+                if (!page.cached) fromNetwork++;
                 absorb(page, !plan.tiled);
                 if (isComplete(cell)) flush();
               } catch (e) {
@@ -154,6 +155,7 @@ export function useCompanies(zone: Zone | null, sections: string[] | null = null
             },
             () => !current(),
           );
+          left -= fromNetwork;
         }
       } catch (e) {
         if (run === runRef.current && !ctrl.signal.aborted) {
