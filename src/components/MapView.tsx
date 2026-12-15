@@ -12,7 +12,7 @@ import { zoneKey, type Zone } from "../lib/zone";
 import { CompanyDetails } from "./CompanyDetails";
 import { PinLayer } from "./PinLayer";
 import { CategoryBadge } from "./CategoryBadge";
-import { BaseLayers, BASEMAPS } from "./BaseLayers";
+import { BaseLayers, BASEMAPS, supportsWebGL2 } from "./BaseLayers";
 import { PendingLayer, ZoneLayer } from "./ZoneLayer";
 import { DrawLayer } from "./DrawLayer";
 import { ImportedLayer } from "./ImportedLayer";
@@ -240,7 +240,7 @@ export function MapView(p: Props) {
       {p.overlay}
 
       <div className="attribution">
-        {BASEMAPS[p.basemap].attribution}
+        {BASEMAPS[p.basemap === "plan" && !supportsWebGL2() ? "planign" : p.basemap].attribution}
         {p.cadastre && p.basemap === "plan" ? ", cadastre © IGN" : ""}
       </div>
     </MapContainer>
