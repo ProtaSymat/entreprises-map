@@ -124,7 +124,7 @@ path.halo-pulse { pointer-events: none; transform-box: fill-box; transform-origi
 .toast-title { padding-right: 22px; font-size: 14px; font-weight: 700; }
 .toast-x { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: #f1f5f9; color: #475569; font-size: 16px; line-height: 1; }
 .toast-bar { height: 6px; margin: 10px 0 2px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
-.toast-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2563eb, #8b5cf6); transition: width .5s ease; }
+.toast-bar i { display: block; height: 100%; border-radius: inherit; background: #2563eb; transition: width .5s ease; }
 .toast-warn { padding: 7px 9px; border-radius: 9px; background: rgba(245, 158, 11, .16); font-size: 12px; }
 .toast-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .toast-actions button { padding: 7px 11px; font-size: 13px; color: #111827; background: #fff; }
@@ -236,6 +236,7 @@ select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; ba
 .tl-controls { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .tl-controls button { padding: 3px 8px; font-size: 12px; color: #191919; background: #fff; border-color: #e5e7eb; }
 .tl-controls input[type=range] { width: 160px; }
+.tl-controls .tl-play { display: inline-grid; place-items: center; width: 28px; height: 24px; padding: 0; }
 .tl-year { min-width: 34px; font-variant-numeric: tabular-nums; }
 .tl-plot { position: relative; margin-top: 4px; }
 .tl-legend { display: flex; gap: 14px; color: #666; }

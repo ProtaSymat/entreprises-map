@@ -80,7 +80,11 @@ export function Timeline({ companies, year, onYear }: Props) {
         </span>
         {open && (
           <span className="tl-controls">
-            <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Lecture"}>{playing ? "❚❚" : "▶"}</button>
+            <button type="button" className="tl-play" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Lecture"}>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                {playing ? <path d="M7 5h3v14H7zM14 5h3v14h-3z" /> : <path d="M8 5.5v13l10.5-6.5z" />}
+              </svg>
+            </button>
             <input type="range" min={TIMELINE_START} max={CURRENT_YEAR} value={year ?? CURRENT_YEAR} aria-label="Année" onChange={(e) => onYear(Number(e.target.value) === CURRENT_YEAR ? null : Number(e.target.value))} />
             <b className="tl-year">{year ?? "Auj."}</b>
             <button type="button" disabled={year === null} onClick={() => { setPlaying(false); onYear(null); }}>Aujourd'hui</button>
