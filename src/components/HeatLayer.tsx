@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import { useMap } from "react-leaflet";
 import L from "leaflet";
 import type { Company } from "../types";
-import { kdeGrid, kernelToDensity, metersPerPixel } from "../lib/kde";
+import { kernelToDensity, metersPerPixel } from "../lib/kde";
+import { compute } from "../lib/workerClient";
 import { SEQUENTIAL } from "../lib/classify";
 
 const CELL = 3;
@@ -37,22 +38,31 @@ export function HeatLayer({ companies, bandwidthM, onMax }: Props) {
     const canvas = L.DomUtil.create("canvas", "heat-canvas leaflet-zoom-hide") as HTMLCanvasElement;
     map.getPanes().overlayPane.appendChild(canvas);
 
+    let request = 0;
     const draw = () => {
+      const id = ++request;
       const size = map.getSize();
       const topLeft = map.containerPointToLayerPoint([0, 0]);
+      const bwPx = bandwidthM / metersPerPixel(map.getCenter().lat, map.getZoom());
+      const pad = bwPx;
+      const xy: number[] = [];
+      for (const c of companies) {
+        const p = map.latLngToContainerPoint([c.lat, c.lng]);
+        if (p.x >= -pad && p.y >= -pad && p.x <= size.x + pad && p.y <= size.y + pad) xy.push(p.x, p.y);
+      }
+      void compute({ kind: "kde", xy: Float32Array.from(xy), width: size.x, height: size.y, cell: CELL, bandwidthPx: bwPx }).then((grid) => {
+        if (id !== request) return;
+        paint(grid, size, topLeft);
+      });
+    };
+
+    const paint = (grid: Float32Array, size: L.Point, topLeft: L.Point) => {
       L.DomUtil.setPosition(canvas, topLeft);
+      canvas.style.visibility = "";
       canvas.width = size.x;
       canvas.height = size.y;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      const bwPx = bandwidthM / metersPerPixel(map.getCenter().lat, map.getZoom());
-      const pad = bwPx;
-      const pts: { x: number; y: number }[] = [];
-      for (const c of companies) {
-        const p = map.latLngToContainerPoint([c.lat, c.lng]);
-        if (p.x >= -pad && p.y >= -pad && p.x <= size.x + pad && p.y <= size.y + pad) pts.push(p);
-      }
-      const grid = kdeGrid(pts, size.x, size.y, CELL, bwPx);
       let max = 0;
       for (const v of grid) if (v > max) max = v;
       onMaxRef.current(kernelToDensity(max, bandwidthM));
@@ -72,10 +82,14 @@ export function HeatLayer({ companies, bandwidthM, onMax }: Props) {
       ctx.drawImage(off, 0, 0, cols * CELL, rows * CELL);
     };
 
+    const hide = () => (canvas.style.visibility = "hidden");
     draw();
     map.on("moveend resize", draw);
+    map.on("zoomstart", hide);
     return () => {
+      request++;
       map.off("moveend resize", draw);
+      map.off("zoomstart", hide);
       canvas.remove();
     };
   }, [map, companies, bandwidthM]);

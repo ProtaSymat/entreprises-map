@@ -35,21 +35,21 @@ export function dbscan(points: XY[], eps: number, minPts: number): Int32Array {
   return labels;
 }
 
-export interface Pole {
+export interface Pole<T = Company> {
   id: number;
-  companies: Company[];
+  companies: T[];
   hull: PolygonGeometry;
   center: LatLng;
   areaKm2: number;
   dominant: { category: CategoryKey; share: number };
 }
 
-export interface PoleAnalysis {
-  poles: Pole[];
+export interface PoleAnalysis<T = Company> {
+  poles: Pole<T>[];
   noise: number;
 }
 
-export function detectPoles(companies: Company[], origin: LatLng, eps: number, minPts: number): PoleAnalysis {
+export function detectPoles<T extends LatLng & { category: CategoryKey }>(companies: T[], origin: LatLng, eps: number, minPts: number): PoleAnalysis<T> {
   const proj = localProjection(origin);
   const pts = companies.map((c) => proj.forward(c));
   const labels = dbscan(pts, eps, minPts);
@@ -61,7 +61,7 @@ export function detectPoles(companies: Company[], origin: LatLng, eps: number, m
     else groups.set(l, [i]);
   });
 
-  const poles: Pole[] = [];
+  const poles: Pole<T>[] = [];
   for (const members of groups.values()) {
     const list = members.map((i) => companies[i]);
     const pad = eps / 2;

@@ -3,9 +3,11 @@ import type { CategoryKey, Company } from "../types";
 import { fetchIrisInBBox, type IrisUnit } from "../api/geo";
 import { areaKm2, bboxOf, containsFn, coverageOf } from "../lib/geometry";
 import { autoHexSize, hexbin } from "../lib/hexbin";
-import { detectPoles, type PoleAnalysis } from "../lib/dbscan";
+import type { PoleAnalysis } from "../lib/dbscan";
 import { classBreaks, LQ_BREAKS, type ClassMethod } from "../lib/classify";
-import { nearestNeighbourIndex, type NearestNeighbourResult } from "../lib/stats";
+import type { NearestNeighbourResult } from "../lib/stats";
+import { packCategories, packCoords, type NniTask, type PolesTask } from "../lib/analysisTasks";
+import { useJob, type Job } from "./useJob";
 import { metricValue, shareOf, type SpatialUnit, type UnitMetric } from "../lib/units";
 import { zoneAreaKm2, zoneGeometry, zoneKey, zoneQuery, type Zone } from "../lib/zone";
 import type { AnalysisMode } from "../lib/urlState";
@@ -67,7 +69,11 @@ export function useAnalysis(companies: Company[], zone: Zone | null, s: Analysis
 
   const areaKm2Zone = useMemo(() => (zone ? zoneAreaKm2(zone) : 0), [zone]);
 
-  const nni = useMemo<NearestNeighbourResult | null>(() => (zone && !loading ? nearestNeighbourIndex(companies, areaKm2Zone) : null), [companies, zone, areaKm2Zone, loading]);
+  const nniJob = useMemo<Job<NniTask, NearestNeighbourResult | null> | null>(
+    () => (zone && !loading ? { task: { kind: "nni", coords: packCoords(companies), areaKm2: areaKm2Zone }, finish: (r) => r } : null),
+    [companies, zone, areaKm2Zone, loading],
+  );
+  const nni = useJob(nniJob).result;
 
   const units = useMemo<{ units: SpatialUnit[]; hexSize: number | null } | null>(() => {
     if (!zone) return null;
@@ -101,10 +107,15 @@ export function useAnalysis(companies: Company[], zone: Zone | null, s: Analysis
     return { units: units.units, values, breaks, zoneShare, hexSize: units.hexSize };
   }, [units, companies, s.metric, s.method, s.lqCategory]);
 
-  const poles = useMemo<PoleAnalysis | null>(
-    () => (zone && s.mode === "poles" ? detectPoles(companies, zoneQuery(zone).center, s.poles.eps, s.poles.minPts) : null),
-    [zone, s.mode, companies, s.poles.eps, s.poles.minPts],
-  );
+  const poleJob = useMemo<Job<PolesTask, PoleAnalysis> | null>(() => {
+    if (!zone || s.mode !== "poles") return null;
+    const task: PolesTask = { kind: "poles", coords: packCoords(companies), categories: packCategories(companies), origin: zoneQuery(zone).center, eps: s.poles.eps, minPts: s.poles.minPts };
+    return {
+      task,
+      finish: (r) => ({ noise: r.noise, poles: r.poles.map(({ members, ...rest }) => ({ ...rest, companies: Array.from(members, (i) => companies[i]) })) }),
+    };
+  }, [zone, s.mode, companies, s.poles.eps, s.poles.minPts]);
+  const poles = useJob(poleJob).result;
 
   return { areaKm2: areaKm2Zone, nni, choropleth, poles, irisLoading, irisError };
 }
