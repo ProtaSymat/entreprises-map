@@ -2,7 +2,7 @@
 
 Une carte des entreprises autour d'un point, construite sur la base SIRENE. Au départ je voulais juste repérer les boîtes à démarcher près de chez moi. C'est devenu un petit SIG qui tourne dans le navigateur : zones d'étude, maillage, pôles d'activité, frise des créations, export en Lambert-93.
 
-Il n'y a ni serveur ni clé d'API. Tout passe par des API publiques : Recherche d'entreprises, API Géo, Géoplateforme IGN, BODACC, URSSAF, INSEE et Overpass pour les téléphones et horaires quand OpenStreetMap les connaît.
+Il n'y a ni serveur ni clé d'API. Tout passe par des API publiques : Recherche d'entreprises, API Géo, Géoplateforme IGN, BODACC, URSSAF, INSEE et Overpass pour les téléphones et horaires quand OpenStreetMap les connaît
 
 Démo : https://protasymat.github.io/entreprises-map/
 
