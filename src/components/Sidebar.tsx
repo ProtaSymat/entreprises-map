@@ -31,6 +31,8 @@ interface Props {
   onSelect: (c: Company) => void;
   status: string[];
   hasZone: boolean;
+  onExample: (() => void) | null;
+  idle: boolean;
 }
 
 const ShareIcon = () => (
@@ -197,7 +199,13 @@ export function Sidebar(p: Props) {
           </div>
           {list === "all" ? (
             <>
-              <StatusLine lines={p.status} />
+              {!(p.onExample && p.idle) && <StatusLine lines={p.status} />}
+              {p.onExample && (
+                <div className="example">
+                  <button type="button" className="primary" onClick={p.onExample}>Voir un exemple : Bédarieux</button>
+                  <p>Toutes les entreprises à 1 km autour du centre, comptées par hexagones de 100 m.</p>
+                </div>
+              )}
               <CompanyList items={p.visible} onSelect={p.onSelect} />
             </>
           ) : (

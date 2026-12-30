@@ -315,11 +315,16 @@ select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; ba
 .tool-active .leaflet-overlay-pane, .tool-active .leaflet-marker-pane { pointer-events: none; }
 .tool-active .leaflet-overlay-pane *, .tool-active .leaflet-marker-pane * { pointer-events: none !important; }
 .tool-active, .tool-active .leaflet-grab { cursor: crosshair; }
-.measure-bar { gap: 10px; flex-wrap: nowrap; white-space: nowrap; }
+.measure-card { position: absolute; z-index: 1200; top: 14px; right: 62px; display: grid; gap: 3px; width: 200px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, .96); color: #111827; font-size: 12px; box-shadow: 0 8px 26px rgba(0, 0, 0, .2); cursor: default; }
+.measure-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
+.measure-clear { padding: 2px 8px; border: 1px solid #e5e7eb; border-radius: 999px; background: #fff; color: #1e293b; font-size: 11px; }
+.measure-toggle { display: flex; align-items: center; gap: 6px; margin-top: 5px; padding-top: 7px; border-top: 1px solid #eef0f3; color: #334155; cursor: pointer; }
+.measure-toggle input { margin: 0; }
 .mt-group button.on[data-tip]:hover::after { display: none; }
-.measure-kind { font-weight: 700; }
-.measure-value { font-size: 15px; font-variant-numeric: tabular-nums; }
-.measure-sub, .measure-hint { color: #64748b; }
+.measure-kind { color: #64748b; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.measure-value { font-size: 18px; font-variant-numeric: tabular-nums; }
+.measure-sub { color: #475569; font-variant-numeric: tabular-nums; }
+.measure-hint { color: #94a3b8; font-size: 11px; }
 .leaflet-tooltip.measure-tip { padding: 3px 8px; border: 0; border-radius: 8px; background: #0f172a; color: #fff; font-weight: 600; box-shadow: none; }
 .leaflet-tooltip.measure-tip::before { display: none; }
 .coord-chip { position: absolute; z-index: 1000; padding: 5px 9px; border-radius: 10px; background: #0f172a; color: #fff; font: 500 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; }
@@ -355,6 +360,7 @@ select { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; ba
 @media (prefers-reduced-motion: reduce) { .drawer, .drawer.open { transition: none; } }
 @media (max-width: 760px) {
   .drawer { left: 60px; top: 58px; width: min(272px, calc(100% - 74px)); }
+  .measure-card { top: 58px; right: 58px; width: 180px; }
 }
 .tl-summary .tl-muted { margin-left: 10px; }
 .track { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; gap: 6px; }
@@ -446,3 +452,8 @@ aside > .note { margin-top: auto; border-top: 1px solid var(--line); }
 .emp-list span { display: grid; min-width: 0; }
 .emp-list b, .emp-list em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .emp-list em { color: var(--muted); font-style: normal; }
+
+.example { padding: 12px; }
+.example button { width: 100%; }
+.example p { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+@media (max-width: 760px) { .example { padding: 8px 12px; } .example p { display: none; } }

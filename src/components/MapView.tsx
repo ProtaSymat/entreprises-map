@@ -184,6 +184,7 @@ interface Props {
   onMoveAnchor?: (pos: LatLng) => void;
   companies: Company[];
   showPins: boolean;
+  companiesHidden: boolean;
   loading: boolean;
   progress: number;
   loadingLabel?: string;
@@ -205,9 +206,11 @@ interface Props {
 }
 
 export function MapView(p: Props) {
-  const { zone, anchor, companies, loading, progress, selected } = p;
+  const { zone, anchor, companies, loading, progress } = p;
+  const selected = p.companiesHidden ? null : p.selected;
+  const pins = p.showPins && !p.companiesHidden;
   const [group, setGroup] = useState<Group | null>(null);
-  useEffect(() => setGroup(null), [p.showPins]);
+  useEffect(() => setGroup(null), [pins]);
   return (
     <MapContainer
       center={[46.6, 2.5]}
@@ -242,7 +245,7 @@ export function MapView(p: Props) {
         />
       )}
 
-      {p.showPins && <PinLayer companies={companies} onSelect={p.onSelect} onGroup={setGroup} />}
+      {pins && <PinLayer companies={companies} onSelect={p.onSelect} onGroup={setGroup} />}
       {group && <GroupPopup key={group.key} group={group} onPick={p.onSelect} onClose={() => setGroup(null)} />}
       {selected && <SelectedPin key={selected.id} company={selected} onDeselect={p.onDeselect} />}
       {p.drawing && <DrawLayer onDone={p.onDrawDone} onCancel={p.onDrawCancel} />}

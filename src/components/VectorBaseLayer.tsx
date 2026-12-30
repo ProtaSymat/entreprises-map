@@ -3,13 +3,23 @@ import { useMap } from "react-leaflet";
 import L from "leaflet";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { maplibreGL } from "@maplibre/maplibre-gl-leaflet";
-import { setWorkerUrl, type Map as GLMap } from "maplibre-gl";
+import { setWorkerUrl, type ExpressionSpecification, type Map as GLMap } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { shouldHide, type DetailsState } from "../lib/mapDetails";
 
 setWorkerUrl(workerUrl);
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
+
+const FRENCH_NAME: ExpressionSpecification = ["coalesce", ["get", "name:fr"], ["get", "name:latin"], ["get", "name"]];
+
+function translateNames(gl: GLMap) {
+  for (const layer of gl.getStyle()?.layers ?? []) {
+    if (layer.type !== "symbol") continue;
+    const text = layer.layout?.["text-field"];
+    if (text && JSON.stringify(text).includes("name")) gl.setLayoutProperty(layer.id, "text-field", FRENCH_NAME);
+  }
+}
 
 function applyDetails(gl: GLMap, details: DetailsState) {
   const layers = gl.getStyle()?.layers ?? [];
@@ -30,10 +40,13 @@ export default function VectorBaseLayer({ details }: { details: DetailsState }) 
     layer.addTo(map);
     layerRef.current = layer;
     const gl = layer.getMaplibreMap();
-    const onReady = () => applyDetails(gl, detailsRef.current);
-    gl.on("load", onReady);
+    const onReady = () => {
+      translateNames(gl);
+      applyDetails(gl, detailsRef.current);
+    };
+    gl.on("style.load", onReady);
     return () => {
-      gl.off("load", onReady);
+      gl.off("style.load", onReady);
       map.removeLayer(layer);
       layerRef.current = null;
     };

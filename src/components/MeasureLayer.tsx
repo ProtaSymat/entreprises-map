@@ -10,7 +10,13 @@ const VERTEX = { color: "#fff", weight: 2, fillColor: "#0f172a", fillOpacity: 1 
 
 const samePoint = (a: LatLng, b: LatLng) => Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lng - b.lng) < 1e-7;
 
-export function MeasureLayer({ kind }: { kind: "distance" | "area" }) {
+interface Props {
+  kind: "distance" | "area";
+  companiesHidden: boolean;
+  onToggleCompanies: () => void;
+}
+
+export function MeasureLayer({ kind, companiesHidden, onToggleCompanies }: Props) {
   const map = useMap();
   const [pts, setPts] = useState<LatLng[]>([]);
   const [cursor, setCursor] = useState<LatLng | null>(null);
@@ -77,8 +83,8 @@ export function MeasureLayer({ kind }: { kind: "distance" | "area" }) {
 
   const hint =
     pts.length === 0
-      ? kind === "distance" ? "Clique sur la carte pour commencer la mesure" : "Clique pour placer les sommets de la surface"
-      : done ? "Clique pour une nouvelle mesure" : "Double-clic ou Entrée pour terminer, Échap pour effacer";
+      ? kind === "distance" ? "Clique sur la carte pour commencer" : "Clique pour placer les sommets"
+      : done ? "Clique pour une nouvelle mesure" : "Double-clic ou Entrée pour terminer";
 
   return (
     <>
@@ -93,16 +99,22 @@ export function MeasureLayer({ kind }: { kind: "distance" | "area" }) {
           <Tooltip permanent direction="right" offset={[10, 0]} className="measure-tip">{result}</Tooltip>
         </CircleMarker>
       )}
-      <div className="draw-bar measure-bar" ref={barRef}>
-        <span className="measure-kind">{kind === "distance" ? "Distance" : "Surface"}</span>
+      <div className="measure-card" ref={barRef}>
+        <div className="measure-head">
+          <span className="measure-kind">{kind === "distance" ? "Distance" : "Surface"}</span>
+          {pts.length > 0 && (
+            <button type="button" className="measure-clear" title="Effacer (Échap)" onClick={() => { setPts([]); setDone(false); }}>
+              Effacer
+            </button>
+          )}
+        </div>
         {result && <b className="measure-value">{result}</b>}
-        {kind === "area" && live.length > 2 && <span className="measure-sub">périmètre {formatLength(length)}</span>}
+        {kind === "area" && live.length > 2 && <span className="measure-sub">Périmètre {formatLength(length)}</span>}
         <span className="measure-hint">{hint}</span>
-        {pts.length > 0 && (
-          <button type="button" onClick={() => { setPts([]); setDone(false); }}>
-            Effacer
-          </button>
-        )}
+        <label className="measure-toggle">
+          <input type="checkbox" checked={companiesHidden} onChange={onToggleCompanies} />
+          Masquer les entreprises
+        </label>
       </div>
     </>
   );

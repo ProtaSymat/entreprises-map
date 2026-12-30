@@ -39,6 +39,8 @@ import { Analytics } from "@vercel/analytics/react";
 const initial = decodeShare(window.location.hash);
 const IDLE_MESSAGE = "Cherche une ville, une adresse ou une entreprise, ou fais un clic droit sur la carte.";
 
+const EXAMPLE = { pos: { lat: 43.6156, lng: 3.1583 }, label: "Bédarieux (34)", radiusKm: 1 };
+
 export default function App() {
   const study = useStudyZone(initial);
   const filters = useFilters(initial);
@@ -64,6 +66,8 @@ export default function App() {
   });
   const [bandwidthM, setBandwidthM] = useState(initial.bandwidthM);
   const [showPoints, setShowPoints] = useState(false);
+  const [companiesHidden, setCompaniesHidden] = useState(false);
+  const toggleCompanies = () => setCompaniesHidden((h) => !h);
   const [heatMax, setHeatMax] = useState(0);
 
   const load = useCompanies(zone, filters.sections);
@@ -72,6 +76,16 @@ export default function App() {
   const analysis = useAnalysis(visible, zone, settings, load.loading);
 
   useEffect(() => setToastDismissed(false), [zone]);
+  useEffect(() => {
+    if (selected) setCompaniesHidden(false);
+  }, [selected]);
+
+  const [exampleLoading, setExampleLoading] = useState(false);
+  useEffect(() => {
+    if (!exampleLoading || load.loading || !load.companies.length) return;
+    setExampleLoading(false);
+    if (zone?.label === EXAMPLE.label && load.hasMore && !load.error) load.loadAll();
+  }, [exampleLoading, load, zone]);
 
   const complete = load.tiled ? load.coverage >= 1 : !load.hasMore;
   const profile = useMemo(
@@ -132,6 +146,14 @@ export default function App() {
   function goToCompany(c: Company) {
     goTo({ lat: c.lat, lng: c.lng }, c.name);
     setSelected(c);
+  }
+
+  function showExample() {
+    study.changeMode("radius");
+    study.setRadiusKm(EXAMPLE.radiusKm);
+    setSettings((s) => ({ ...s, mode: "hex", metric: "count", hexSize: 100 }));
+    goTo(EXAMPLE.pos, EXAMPLE.label);
+    setExampleLoading(true);
   }
 
   function locate() {
@@ -259,6 +281,8 @@ export default function App() {
         visible={visible}
         onSelect={setSelected}
         status={status}
+        onExample={zone || study.anchor ? null : showExample}
+        idle={message === IDLE_MESSAGE}
       />
       <MapView
         zone={zone}
@@ -266,6 +290,7 @@ export default function App() {
         onMoveAnchor={study.mode === "commune" || study.mode === "iris" || tool !== "pan" ? undefined : study.moveAnchor}
         companies={visible}
         showPins={mode === "points" || mode === "poles" || showPoints}
+        companiesHidden={companiesHidden}
         loading={load.loading}
         progress={load.progress}
         loadingLabel={loadingText}
@@ -293,6 +318,8 @@ export default function App() {
               layersOpen={drawer === "layers"}
               onLayers={() => toggleDrawer("layers")}
               hiddenCategories={CATEGORY_KEYS.length - filters.active.size}
+              companiesHidden={companiesHidden}
+              onToggleCompanies={toggleCompanies}
               onRecenter={zone ? () => focusGeometry(zoneGeometry(zone)) : null}
             />
             <CategoryDrawer
@@ -314,7 +341,7 @@ export default function App() {
               details={details}
               onDetail={(k: DetailKey, v: boolean) => setDetails((prev) => ({ ...prev, [k]: v }))}
             />
-            {(tool === "distance" || tool === "area") && <MeasureLayer kind={tool} />}
+            {(tool === "distance" || tool === "area") && <MeasureLayer kind={tool} companiesHidden={companiesHidden} onToggleCompanies={toggleCompanies} />}
             {tool === "inspect" && (
               <InspectLayer
                 onStart={(p) => {
@@ -359,7 +386,7 @@ export default function App() {
           </>
         }
       />
-      <Analytics />
+      {window.location.hostname.endsWith(".vercel.app") && <Analytics />}
     </div>
   );
 }
